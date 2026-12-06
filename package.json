@@ -1,5 +1,5 @@
 {
-  "name": "isc-debug-mode-identityexe",
+  "name": "admin-console",
   "version": "1.0.0",
   "scripts": {
     "ng": "ng",

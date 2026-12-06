@@ -54,48 +54,6 @@
       gap: 1.15rem;
       flex-wrap: wrap;
 
-      .brand-identity-group {
-        display: flex;
-        flex-direction: column;
-        align-items: flex-start;
-        justify-content: center;
-        gap: 0.18rem;
-        text-decoration: none;
-        cursor: pointer;
-        transition: opacity 0.2s ease, transform 0.2s ease;
-
-        &:hover {
-          opacity: 0.92;
-          transform: translateY(-1px);
-
-          .brand-creator {
-            color: var(--color-brand-accent);
-          }
-        }
-
-        .brand-logo {
-          height: 1.65rem;
-          width: auto;
-          display: block;
-        }
-
-        .brand-creator {
-          font-size: 0.62rem;
-          font-weight: 500;
-          letter-spacing: 0.01em;
-          color: var(--text-muted);
-          white-space: nowrap;
-          line-height: 1;
-          transition: color 0.2s ease;
-        }
-      }
-
-      .brand-divider {
-        width: 1px;
-        height: 2.1rem;
-        background: var(--border-color);
-      }
-
       .brand-text {
         display: flex;
         align-items: center;

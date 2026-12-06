@@ -17,6 +17,8 @@ import { ConnectorRuleStudioComponent } from './editors/connector-rule-studio.co
 import { TransformStudioComponent } from './editors/transform-studio.component';
 import { JsonEditorComponent } from './editors/json-editor.component';
 import { LogViewerComponent } from './log-viewer/log-viewer.component';
+import { AttributeSyncCheckerComponent } from './attribute-sync/attribute-sync-checker.component';
+import { AttributeSyncReportService } from './attribute-sync/attribute-sync-report.service';
 import {
   DiffResult,
   EditorTab,
@@ -48,6 +50,7 @@ import {
     TransformStudioComponent,
     JsonEditorComponent,
     LogViewerComponent,
+    AttributeSyncCheckerComponent,
   ],
   providers: [MessageService, DebugModeApiService, DiffEngineService],
   templateUrl: './debug-mode.component.html',
@@ -60,9 +63,10 @@ export class DebugModeComponent implements OnInit, OnDestroy {
   private readonly messageService = inject(MessageService);
   protected readonly themeService = inject(ThemeService);
   protected readonly apiLogService = inject(ApiLogService);
+  protected readonly attrSyncService = inject(AttributeSyncReportService);
 
-  // Top-Level Active Workbench View ('explorer' | 'logs')
-  readonly activeView = signal<'explorer' | 'logs'>('explorer');
+  // Top-Level Active Workbench View ('explorer' | 'logs' | 'attr-sync')
+  readonly activeView = signal<'explorer' | 'logs' | 'attr-sync'>('explorer');
 
   // Available ISC Object Types
   readonly objectTypes = ISC_OBJECT_TYPES;
@@ -202,7 +206,7 @@ export class DebugModeComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     try {
-      const saved = localStorage.getItem('identityexe_sidebar_width');
+      const saved = localStorage.getItem('admin_console_sidebar_width');
       if (saved) {
         const parsed = parseInt(saved, 10);
         if (!isNaN(parsed) && parsed >= 220 && parsed <= 1400) {
@@ -1801,7 +1805,7 @@ export class DebugModeComponent implements OnInit, OnDestroy {
   // Layout & UI Helpers
   // ==========================================================================
 
-  setActiveView(view: 'explorer' | 'logs'): void {
+  setActiveView(view: 'explorer' | 'logs' | 'attr-sync'): void {
     this.activeView.set(view);
   }
 
@@ -1839,7 +1843,7 @@ export class DebugModeComponent implements OnInit, OnDestroy {
       window.removeEventListener('mousemove', onMouseMove);
       window.removeEventListener('mouseup', onMouseUp);
       try {
-        localStorage.setItem('identityexe_sidebar_width', String(this.sidebarWidth()));
+        localStorage.setItem('admin_console_sidebar_width', String(this.sidebarWidth()));
       } catch {}
     };
 
@@ -1850,7 +1854,7 @@ export class DebugModeComponent implements OnInit, OnDestroy {
   resetSidebarWidth(): void {
     this.sidebarWidth.set(320);
     try {
-      localStorage.removeItem('identityexe_sidebar_width');
+      localStorage.removeItem('admin_console_sidebar_width');
     } catch {}
   }
 
@@ -1887,7 +1891,7 @@ export class DebugModeComponent implements OnInit, OnDestroy {
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
   }
 
   // ==========================================================================

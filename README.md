@@ -5,15 +5,10 @@
 
 ---
 
-## Live Plugin Details
+## Plugin Details
 
-- **Tenant:** `devrel-ga-25045` (`https://devrel-ga-25045.identitynow-demo.com`)
 - **Plugin Name:** `Administrator Console`
-- **Plugin Alias:** `isc-debug-mode-identityexe`
-- **Plugin Instance ID:** `dcc0c183-d183-42bf-af83-a5b498b4f888`
-- **Active Asset Bundle ID:** `fd4eae1e-5652-44c8-8b56-72d9d47b61ab`
-- **Live In-Tenant URL:**  
-  [https://devrel-ga-25045.identitynow-demo.com/ui/plugin/dcc0c183-d183-42bf-af83-a5b498b4f888](https://devrel-ga-25045.identitynow-demo.com/ui/plugin/dcc0c183-d183-42bf-af83-a5b498b4f888)
+- **Plugin Alias:** `admin-console`
 
 ---
 
@@ -49,7 +44,7 @@ In SailPoint Identity Security Cloud (ISC), objects are governed through REST AP
   - **Reload Button:** Re-fetches the latest live JSON and script definition directly from the ISC tenant for the active tab, clearing dirty indicators.
   - **Dynamic Save Button:** Save / Review Diff button remains neutral and muted when clean, and only illuminates with an energetic green glow when changes are detected (`tab.isDirty === true`).
 - **Tabbed Editor Workspace:** Multi-tab document manager supporting multiple open objects, active focus, dirty indicators (`•`), and close buttons.
-- **Status Bar (Bottom):** Connected tenant indicator (`devrel-ga-25045`), active object endpoint, syntax mode, encoding, and IdentityEXE branding.
+- **Status Bar (Bottom):** Connected tenant indicator, active object endpoint, syntax mode, and encoding.
 
 ### 2. Specialized Studios by Object Type
 Depending on the ISC object type opened, the workspace dynamically mounts a purpose-built editor:
@@ -105,22 +100,31 @@ Before any modified object is committed to ISC:
 ### 5. API & Network Activity Log Viewer
 - **Dedicated Activity Bar Route:** Quick-access icon on the left Activity Bar with a live traffic counter badge and pulsing red warning badge when errors occur.
 - **Full Inbound/Outbound Interception:** Captures 100% of REST API traffic through `SailpointPluginService`, logging method, path, status, latency, request/response headers, payloads, and error details.
-- **Executable cURL Snippets:** One-click copy of complete bash `curl` commands formatted with authentication headers and escaped payloads.
+- **WAF-Compliant Request Summary:** One-click copy of the HTTP method and URL (`METHOD URL`) formatted safely so asset bundle uploads avoid Cloudflare WAF triggers on `sail ui-plugins upload`.
 - **Real-Time Traffic Metrics:** Tracks total calls, `2xx OK` successes, `4xx` client errors, `5xx` server errors, and average roundtrip latency in milliseconds.
 - **Multi-Filter & Search:** Filter by HTTP Method (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`), Status (`2xx`, `4xx`, `5xx`, `ERR`), Log Type (`API Calls`, `Events`), and full-text keyword search across endpoints and payloads.
 - **Pause/Resume & Export:** Toggle live recording at any time, clear history, or export complete network session logs as a structured JSON file.
 - **Status Bar Integration:** Clickable live API count indicator in the workbench bottom status bar for immediate console access.
 
-### 6. Native SailPoint Host Dark Mode Integration
+### 6. Attribute Sync Checker
+- **Dedicated Persistent View:** Left Activity Bar entry (`pi-sync` icon with live mismatch/check badge) backed by a root-provided service so switching views preserves results and active runs.
+- **Pre-Run Source Preview & Safe Scope Controls:** Searchable **Target Source** combobox and themed **Account Scope** selector (`All Accounts`, `500`–`10,000`, auto-defaulting to `2,500` when `> 5,000` accounts). Previewing a source queries `GET /sources/v1/{id}/attribute-sync-config` (`X-SailPoint-Experimental: true`) alongside live Account and Linked Identity counts before running.
+- **Parallel Extraction & HTTP 429 Backoff:** Configurable concurrency (`1–20`) with exponential backoff + jitter on `429` responses, `searchAfter` cursor pagination when `> 10,000` identities, batched ID queries for capped runs, and `AbortController` cancellation.
+- **Accurate ISC Sync Eligibility:** Models `syncEligible = !isUncorrelated && !isInactiveLongTerm`, keeping disabled accounts on active or short-term-inactive identities eligible so admins can spot real attribute sync loops while excluding uncorrelated and `INACTIVE_LONG_TERM` records from `Will Sync` and `In-Sync Rate (Eligible)` KPIs.
+- **Interactive Filters & In-Memory Comparison Toggles:** Filter by Sync Status, Attribute, Sync Config Enabled/Disabled, Identity State, Lifecycle State (`cloudLifecycleState`), Account Enabled/Disabled/Locked, and free-text search. Toggle **Case-Insensitive** and **Trim Whitespace** for instant in-memory re-evaluation and inspect full untruncated values in a detail modal.
+- **Exports at Scale:** Download **Export Filtered CSV**, **Export Loaded CSV**, **JSON**, or launch **Export Full Source CSV** (memory-safe two-phase streaming pipeline for 50,000+ account sources), enabled inside ISC via `"iframeSandbox": ["allow-downloads"]` in `sp-ui-plugin.json`.
+- **Guarded Remediation:** Trigger **Single-Identity** sync (`POST /identities/v1/{id}/synchronize-attributes`), **Sync Filtered (N)** bulk sync with concurrency slider (`1–10`) and retry-failed support, or **Sync Source** (`POST /sources/v1/{id}/synchronize-attributes`).
+
+### 7. Native SailPoint Host Dark Mode Integration
 - **Direct SailPoint Host Sync:** The plugin seamlessly synchronizes in real time with the SailPoint ISC native user theme (toggled via the user profile menu in the upper-right corner of the SailPoint navigation bar).
 - **Zero Redundant Toggles:** Removes unnecessary duplicate in-plugin toggle buttons, allowing the native SailPoint UI switch to drive the entire workspace experience.
 - **Multi-Vector Detection & Live MutationObserver:** Evaluates host DOM classes (`.spds-dark`, `.dark`), attributes (`data-theme`), and background luminance. Reacts immediately to profile menu toggles via `MutationObserver`, storage events, and media query listeners.
-- **Adaptive IdentityEXE Branding:**
-  - **Dark Mode:** Displays `IdentityEXE2-06.svg` with high-contrast white logo typography against deep cyber darks (`#02081b`, `#061124`).
-  - **Light Mode:** Dynamically swaps to `IdentityEXE2-05.svg` with sharp navy typography (`#02081b`) against crisp modern light surfaces (`#f8fafc`, `#ffffff`).
+- **Adaptive Dark & Light Surfaces:**
+  - **Dark Mode:** High-contrast typography against deep cyber darks (`#02081b`, `#061124`).
+  - **Light Mode:** Sharp navy typography (`#02081b`) against crisp modern light surfaces (`#f8fafc`, `#ffffff`).
 - **Full Workspace Adaptation:** Switches CSS custom properties across all editors, gutters, diff views, and dialogs.
 
-### 7. Professional UI Iconography & Edge-to-Edge Layout
+### 8. Professional UI Iconography & Edge-to-Edge Layout
 - **Zero Emojis:** Pure PrimeNG font icons (`pi pi-*`) used exclusively throughout the entire interface.
 - **Zero Letterboxing:** Shell styling is configured for full edge-to-edge canvas width and height inside the SailPoint iframe.
 
@@ -139,8 +143,8 @@ sail ui-plugins validate-manifest
 npm run build
 
 # 4. Deploy assets to SailPoint CDN
-sail ui-plugins upload --env devrel-ga-25045
+sail ui-plugins upload --env <your-env>
 
 # 5. List deployed UI plugins in tenant
-sail ui-plugins list --env devrel-ga-25045
+sail ui-plugins list --env <your-env>
 ```

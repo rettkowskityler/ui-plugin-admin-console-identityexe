@@ -1,0 +1,1447 @@
+<div class="attr-sync-container">
+  <!-- Top Header -->
+  <header class="sync-header">
+    <div class="sync-header__left">
+      <button
+        type="button"
+        class="header-action-btn header-action-btn--back"
+        (click)="backToExplorer.emit()"
+        pTooltip="Return to Object Browser"
+        tooltipPosition="bottom"
+      >
+        <i class="pi pi-arrow-left"></i>
+        <span>Object Browser</span>
+      </button>
+
+      <div class="sync-header__title-block">
+        <h1 class="sync-header__title">
+          <i class="pi pi-sync header-title-icon" [class.pi-spin]="reportService.progress().running"></i>
+          Attribute Sync Checker
+        </h1>
+        @if (reportService.reportSource(); as activeSrc) {
+          <span class="source-pill">
+            <i class="pi pi-database"></i>
+            {{ activeSrc.name }}
+          </span>
+        }
+      </div>
+    </div>
+
+    @if (reportService.rows().length > 0) {
+      <div class="sync-header__metrics">
+        <div class="metric-pill">
+          <span class="metric-label">Accounts</span>
+          <span class="metric-value font-mono">{{ reportService.summary().totalAccounts }}</span>
+        </div>
+        <div class="metric-pill">
+          <span class="metric-label">Checks</span>
+          <span class="metric-value font-mono">{{ reportService.summary().totalChecks }}</span>
+        </div>
+        <div class="metric-pill metric-pill--warn">
+          <span class="metric-label">Will Sync</span>
+          <span class="metric-value font-mono">{{ reportService.summary().willSyncCount }}</span>
+        </div>
+        <div
+          class="metric-pill metric-pill--success"
+          pTooltip="In-sync rate across eligible, enabled checks (excludes uncorrelated & INACTIVE_LONG_TERM identities; includes disabled accounts on active identities)"
+          tooltipPosition="bottom"
+        >
+          <span class="metric-label">Sync Rate</span>
+          <span class="metric-value font-mono">{{ reportService.summary().inSyncRatePct }}%</span>
+        </div>
+      </div>
+    }
+
+    <div class="sync-header__actions">
+      <button
+        type="button"
+        class="header-action-btn"
+        (click)="exportCsv(true)"
+        [disabled]="filteredRows().length === 0"
+        pTooltip="Download currently filtered rows as CSV"
+        tooltipPosition="bottom"
+      >
+        <i class="pi pi-filter"></i>
+        <span>Export Filtered CSV</span>
+      </button>
+      <button
+        type="button"
+        class="header-action-btn"
+        (click)="exportCsv(false)"
+        [disabled]="reportService.rows().length === 0"
+        pTooltip="Download all currently loaded report rows as CSV"
+        tooltipPosition="bottom"
+      >
+        <i class="pi pi-download"></i>
+        <span>Export Loaded CSV</span>
+      </button>
+      <button
+        type="button"
+        class="header-action-btn header-action-btn--primary"
+        (click)="openFullExportDialog()"
+        [disabled]="!reportService.preview() || reportService.preview()!.mappings.length === 0"
+        pTooltip="Stream ALL accounts in this source (all mapped attributes) directly to CSV"
+        tooltipPosition="bottom"
+      >
+        <i class="pi pi-file-export"></i>
+        <span>Export Full Source CSV</span>
+      </button>
+      <button
+        type="button"
+        class="header-action-btn"
+        (click)="exportJson()"
+        [disabled]="filteredRows().length === 0"
+        pTooltip="Download report summary and rows as JSON"
+        tooltipPosition="bottom"
+      >
+        <i class="pi pi-file"></i>
+        <span>JSON</span>
+      </button>
+      @if (reportService.preview()?.source || reportService.reportSource()) {
+        <button
+          type="button"
+          class="header-action-btn header-action-btn--accent"
+          (click)="sourceSyncConfirmVisible.set(true)"
+          [disabled]="reportService.progress().running"
+          pTooltip="Trigger source-wide attribute synchronization in ISC"
+          tooltipPosition="bottom"
+        >
+          <i class="pi pi-bolt"></i>
+          <span>Sync Source</span>
+        </button>
+      }
+    </div>
+  </header>
+
+  <div class="sync-scroll-body">
+    <!-- Source Selection & Run Controls Card -->
+    <section class="control-card">
+      <div class="control-row">
+        <div class="control-group control-group--source">
+          <label class="control-label">Target Source</label>
+          <div class="source-picker-row">
+            <div class="source-dropdown-container" #sourceDropdown>
+              <button
+                type="button"
+                class="source-trigger"
+                [class.source-trigger--open]="sourceDropdownOpen()"
+                [disabled]="reportService.loadingSources() || reportService.progress().running"
+                (click)="toggleSourceDropdown()"
+              >
+                <span class="source-trigger__left">
+                  <i class="pi pi-database source-trigger__icon"></i>
+                  @if (reportService.loadingSources()) {
+                    <span class="source-trigger__placeholder">
+                      <i class="pi pi-spin pi-spinner"></i> Loading sources...
+                    </span>
+                  } @else if (selectedSource(); as src) {
+                    <span class="source-trigger__name">{{ src.name }}</span>
+                    @if (src.type) {
+                      <span class="source-type-badge" [title]="src.type">{{ src.type }}</span>
+                    }
+                  } @else {
+                    <span class="source-trigger__placeholder">-- Select a Source --</span>
+                  }
+                </span>
+                <i
+                  class="pi pi-chevron-down source-trigger__chevron"
+                  [class.source-trigger__chevron--up]="sourceDropdownOpen()"
+                ></i>
+              </button>
+
+              @if (sourceDropdownOpen()) {
+                <div class="source-dropdown-menu" (click)="$event.stopPropagation()">
+                  <div class="source-dropdown-search">
+                    <i class="pi pi-search"></i>
+                    <input
+                      #sourceSearchInput
+                      type="text"
+                      class="source-dropdown-input"
+                      [placeholder]="'Search ' + reportService.sources().length + ' sources by name or type...'"
+                      [ngModel]="sourceSearch()"
+                      (ngModelChange)="sourceSearch.set($event)"
+                    />
+                    @if (sourceSearch()) {
+                      <button
+                        type="button"
+                        class="source-search-clear"
+                        (click)="sourceSearch.set(''); sourceSearchInputEl?.nativeElement?.focus()"
+                        title="Clear search"
+                      >
+                        <i class="pi pi-times"></i>
+                      </button>
+                    }
+                  </div>
+
+                  <div class="source-dropdown-list">
+                    @for (src of filteredSources(); track src.id) {
+                      <button
+                        type="button"
+                        class="source-dropdown-item"
+                        [class.source-dropdown-item--selected]="src.id === reportService.selectedSourceId()"
+                        (click)="selectSource(src)"
+                      >
+                        <span class="source-dropdown-item__name" [title]="src.name">{{ src.name }}</span>
+                        <span class="source-dropdown-item__right">
+                          @if (src.type) {
+                            <span class="source-type-badge" [title]="src.type">{{ src.type }}</span>
+                          }
+                          @if (src.id === reportService.selectedSourceId()) {
+                            <i class="pi pi-check source-check-icon"></i>
+                          }
+                        </span>
+                      </button>
+                    } @empty {
+                      <div class="source-dropdown-empty">
+                        <i class="pi pi-info-circle"></i> No sources match "{{ sourceSearch() }}"
+                      </div>
+                    }
+                  </div>
+
+                  <div class="source-dropdown-footer">
+                    Showing {{ filteredSources().length }} of {{ reportService.sources().length }} sources
+                  </div>
+                </div>
+              }
+            </div>
+
+            <button
+              type="button"
+              class="icon-btn"
+              (click)="refreshSources()"
+              [disabled]="reportService.loadingSources() || reportService.progress().running"
+              pTooltip="Reload sources from tenant"
+              tooltipPosition="top"
+            >
+              <i class="pi pi-refresh" [class.pi-spin]="reportService.loadingSources()"></i>
+            </button>
+          </div>
+          @if (reportService.sourcesError(); as sErr) {
+            <div class="inline-alert inline-alert--error">
+              <i class="pi pi-exclamation-triangle"></i>
+              <span>{{ sErr }}</span>
+            </div>
+          }
+        </div>
+
+        <div class="control-group control-group--scope">
+          <label class="control-label">Account Scope</label>
+          <div class="scope-dropdown-container" #scopeDropdown>
+            <button
+              type="button"
+              class="source-trigger"
+              [class.source-trigger--open]="scopeDropdownOpen()"
+              [disabled]="reportService.progress().running"
+              (click)="toggleScopeDropdown()"
+            >
+              <span class="source-trigger__left">
+                <i class="pi pi-users source-trigger__icon"></i>
+                <span class="source-trigger__name">{{ selectedScopeLabel() }}</span>
+              </span>
+              <i
+                class="pi pi-chevron-down source-trigger__chevron"
+                [class.source-trigger__chevron--up]="scopeDropdownOpen()"
+              ></i>
+            </button>
+
+            @if (scopeDropdownOpen()) {
+              <div class="source-dropdown-menu source-dropdown-menu--scope" (click)="$event.stopPropagation()">
+                <div class="source-dropdown-list">
+                  @for (opt of scopeOptions; track opt.label) {
+                    <button
+                      type="button"
+                      class="source-dropdown-item"
+                      [class.source-dropdown-item--selected]="accountCap() === opt.value"
+                      (click)="selectAccountCap(opt.value)"
+                    >
+                      <span class="source-dropdown-item__name">{{ opt.label }}</span>
+                      <span class="source-dropdown-item__right">
+                        @if (opt.value === null && reportService.preview(); as prev) {
+                          <span class="source-type-badge">{{ prev.totalAccounts | number }}</span>
+                        }
+                        @if (accountCap() === opt.value) {
+                          <i class="pi pi-check source-check-icon"></i>
+                        }
+                      </span>
+                    </button>
+                  }
+                </div>
+              </div>
+            }
+          </div>
+        </div>
+
+        <div class="control-group control-group--concurrency">
+          <label class="control-label">Concurrency: {{ concurrency() }}</label>
+          <input
+            type="range"
+            class="ctrl-range"
+            min="1"
+            max="20"
+            [ngModel]="concurrency()"
+            (ngModelChange)="concurrency.set($event)"
+            [disabled]="reportService.progress().running"
+          />
+        </div>
+
+        <div class="control-group control-group--actions">
+          @if (!reportService.progress().running) {
+            <button
+              type="button"
+              class="primary-run-btn"
+              (click)="runCheck()"
+              [disabled]="
+                reportService.loadingPreview() ||
+                !reportService.preview() ||
+                reportService.preview()!.mappings.length === 0
+              "
+            >
+              <i class="pi pi-play"></i>
+              <span>Run Attribute Sync Check</span>
+            </button>
+          } @else {
+            <button type="button" class="danger-run-btn" (click)="cancelCheck()">
+              <i class="pi pi-times-circle"></i>
+              <span>Cancel Run</span>
+            </button>
+          }
+        </div>
+      </div>
+
+      <!-- Source Preview Strip -->
+      @if (reportService.loadingPreview()) {
+        <div class="preview-strip preview-strip--loading">
+          <i class="pi pi-spin pi-spinner"></i>
+          <span>Inspecting source attribute sync config and account/identity counts...</span>
+        </div>
+      } @else if (reportService.previewError(); as pErr) {
+        <div class="inline-alert inline-alert--error">
+          <i class="pi pi-exclamation-triangle"></i>
+          <span>{{ pErr }}</span>
+        </div>
+      } @else if (reportService.preview(); as prev) {
+        <div class="preview-strip">
+          <div class="preview-counts">
+            <span class="preview-stat">
+              <i class="pi pi-users"></i>
+              <strong>{{ prev.totalAccounts.toLocaleString() }}</strong> Accounts
+            </span>
+            <span class="preview-stat">
+              <i class="pi pi-id-card"></i>
+              <strong>{{ prev.totalIdentities.toLocaleString() }}</strong> Linked Identities
+            </span>
+            <span class="preview-stat">
+              <i class="pi pi-sliders-h"></i>
+              <strong>{{ prev.mappings.length }}</strong> Mapped Attributes
+              <span class="muted">({{ enabledMappingsCount() }} enabled)</span>
+            </span>
+            @if (prev.totalAccounts > 5000 && accountCap() === null) {
+              <span class="preview-warning">
+                <i class="pi pi-exclamation-circle"></i>
+                Large source — fetching all {{ prev.totalAccounts.toLocaleString() }} accounts may take several minutes
+              </span>
+            }
+          </div>
+
+          @if (prev.configError) {
+            <div class="inline-alert inline-alert--warn">
+              <i class="pi pi-info-circle"></i>
+              <span>{{ prev.configError }}</span>
+            </div>
+          } @else {
+            <div class="mapping-chips">
+              @for (m of prev.mappings; track m.name + ':' + m.target) {
+                <span
+                  class="mapping-chip"
+                  [class.mapping-chip--enabled]="m.enabled"
+                  [class.mapping-chip--disabled]="!m.enabled"
+                  [pTooltip]="m.enabled ? 'Attribute Sync Enabled' : 'Attribute Sync Disabled'"
+                  tooltipPosition="top"
+                >
+                  <i class="pi" [class.pi-check-circle]="m.enabled" [class.pi-ban]="!m.enabled"></i>
+                  <span class="font-mono">{{ m.name }}</span>
+                  <i class="pi pi-arrow-right mapping-arrow"></i>
+                  <span class="font-mono">{{ m.target }}</span>
+                </span>
+              }
+            </div>
+          }
+        </div>
+      }
+
+      <!-- Live Execution Progress -->
+      @if (reportService.progress().phase !== 'idle') {
+        <div
+          class="progress-panel"
+          [class.progress-panel--error]="reportService.progress().phase === 'error'"
+          [class.progress-panel--cancelled]="reportService.progress().phase === 'cancelled'"
+        >
+          <div class="progress-meta">
+            <span class="progress-msg">
+              @if (reportService.progress().running) {
+                <i class="pi pi-spin pi-spinner"></i>
+              } @else if (reportService.progress().phase === 'complete') {
+                <i class="pi pi-check-circle"></i>
+              } @else if (reportService.progress().phase === 'cancelled') {
+                <i class="pi pi-ban"></i>
+              } @else {
+                <i class="pi pi-exclamation-triangle"></i>
+              }
+              {{ reportService.progress().message }}
+            </span>
+            <div class="progress-counters font-mono">
+              <span>Accounts: {{ reportService.progress().accountsFetched }} / {{ reportService.progress().accountsTarget }}</span>
+              <span>Identities: {{ reportService.progress().identitiesFetched }} / {{ reportService.progress().identitiesTarget }}</span>
+              <span>Tasks: {{ reportService.progress().completedTasks }} / {{ reportService.progress().totalTasks }}</span>
+              @if (reportService.progress().retries429 > 0) {
+                <span class="badge-429">429 Retries: {{ reportService.progress().retries429 }}</span>
+              }
+              @if (reportService.progress().failedTasks > 0) {
+                <span class="badge-failed">Failed Pages: {{ reportService.progress().failedTasks }}</span>
+              }
+            </div>
+          </div>
+          @if (reportService.progress().running) {
+            <div class="progress-track">
+              <div class="progress-fill" [style.width.%]="progressPercent()"></div>
+            </div>
+          }
+        </div>
+      }
+    </section>
+
+    <!-- Report Results Section -->
+    @if (reportService.rows().length > 0) {
+      <!-- Summary KPI Cards -->
+      <section class="kpi-grid">
+        <button
+          type="button"
+          class="kpi-card"
+          [class.kpi-card--active]="statusFilter() === 'all'"
+          (click)="setStatusFilter('all')"
+        >
+          <div class="kpi-label">Accounts Checked</div>
+          <div class="kpi-value font-mono">{{ reportService.summary().totalAccounts.toLocaleString() }}</div>
+          <div class="kpi-sub">
+            {{ reportService.summary().correlatedAccounts }} correlated &middot;
+            {{ reportService.summary().uncorrelatedAccounts }} uncorrelated &middot;
+            {{ reportService.summary().disabledAccounts }} disabled
+            @if (reportService.summary().inactiveLongTermAccounts > 0) {
+              &middot; {{ reportService.summary().inactiveLongTermAccounts }} long-term inactive
+            }
+          </div>
+        </button>
+
+        <button
+          type="button"
+          class="kpi-card kpi-card--danger"
+          [class.kpi-card--active]="statusFilter() === 'will-sync'"
+          (click)="setStatusFilter('will-sync')"
+        >
+          <div class="kpi-label">Will Sync (Eligible & Enabled)</div>
+          <div class="kpi-value font-mono">{{ reportService.summary().willSyncCount.toLocaleString() }}</div>
+          <div class="kpi-sub">Correlated, not long-term inactive, sync enabled (incl. disabled accts)</div>
+        </button>
+
+        <button
+          type="button"
+          class="kpi-card kpi-card--warn"
+          [class.kpi-card--active]="statusFilter() === 'out-of-sync-enabled'"
+          (click)="setStatusFilter('out-of-sync-enabled')"
+        >
+          <div class="kpi-label">Out of Sync (Enabled Config)</div>
+          <div class="kpi-value font-mono">{{ reportService.summary().outOfSyncEnabledCount.toLocaleString() }}</div>
+          <div class="kpi-sub">Includes uncorrelated & long-term inactive</div>
+        </button>
+
+        <button
+          type="button"
+          class="kpi-card kpi-card--muted"
+          [class.kpi-card--active]="statusFilter() === 'out-of-sync-disabled'"
+          (click)="setStatusFilter('out-of-sync-disabled')"
+        >
+          <div class="kpi-label">Out of Sync (Disabled Config)</div>
+          <div class="kpi-value font-mono">{{ reportService.summary().outOfSyncDisabledCount.toLocaleString() }}</div>
+          <div class="kpi-sub">Config sync disabled — will not auto-sync</div>
+        </button>
+
+        <button
+          type="button"
+          class="kpi-card kpi-card--success"
+          [class.kpi-card--active]="statusFilter() === 'in-sync'"
+          (click)="setStatusFilter('in-sync')"
+        >
+          <div class="kpi-label">In-Sync Rate (Eligible)</div>
+          <div class="kpi-value font-mono">{{ reportService.summary().inSyncRatePct }}%</div>
+          <div class="kpi-sub">
+            {{ reportService.summary().eligibleEnabledInSyncCount.toLocaleString() }} /
+            {{ reportService.summary().eligibleEnabledChecks.toLocaleString() }} eligible enabled checks
+            @if (reportService.summary().excludedEnabledChecks > 0) {
+              ({{ reportService.summary().excludedEnabledChecks.toLocaleString() }} excluded)
+            }
+          </div>
+        </button>
+      </section>
+
+      <!-- Per-Attribute Breakdown -->
+      <section class="breakdown-section">
+        <div class="section-header">
+          <button type="button" class="section-toggle-btn" (click)="showBreakdown.set(!showBreakdown())">
+            <i class="pi" [class.pi-chevron-down]="showBreakdown()" [class.pi-chevron-right]="!showBreakdown()"></i>
+            <span>Per-Attribute Breakdown ({{ reportService.attributeBreakdown().length }})</span>
+          </button>
+          @if (attributeFilter() !== 'ALL') {
+            <button type="button" class="mini-clear-btn" (click)="attributeFilter.set('ALL')">
+              <i class="pi pi-times"></i> Clear Attribute Filter ({{ attributeFilter() }})
+            </button>
+          }
+        </div>
+
+        @if (showBreakdown()) {
+          <div class="breakdown-grid">
+            @for (stat of reportService.attributeBreakdown(); track stat.idAttrName + ':' + stat.acctAttrName) {
+              <button
+                type="button"
+                class="breakdown-card"
+                [class.breakdown-card--active]="attributeFilter() === stat.idAttrName"
+                (click)="toggleAttributeCard(stat)"
+                [pTooltip]="
+                  stat.eligibleInSyncCount + '/' + stat.eligibleTotal + ' eligible in sync (' + stat.excludedCount + ' excluded: uncorrelated or INACTIVE_LONG_TERM)'
+                "
+                tooltipPosition="top"
+              >
+                <div class="breakdown-card__top">
+                  <span class="breakdown-mapping font-mono">
+                    {{ stat.idAttrName }} &rarr; {{ stat.acctAttrName }}
+                  </span>
+                  <span
+                    class="config-badge"
+                    [class.config-badge--on]="stat.syncEnabled"
+                    [class.config-badge--off]="!stat.syncEnabled"
+                  >
+                    {{ stat.syncEnabled ? 'ON' : 'OFF' }}
+                  </span>
+                </div>
+                <div class="breakdown-card__stats">
+                  <span class="stat-mismatch" [class.stat-mismatch--zero]="stat.eligibleOutOfSyncCount === 0">
+                    {{ stat.eligibleOutOfSyncCount }} eligible mismatch{{ stat.eligibleOutOfSyncCount === 1 ? '' : 'es' }}
+                  </span>
+                  <span class="stat-rate font-mono">{{ stat.syncRatePct }}% in sync</span>
+                </div>
+                <div class="mini-bar-track">
+                  <div class="mini-bar-fill" [style.width.%]="stat.syncRatePct"></div>
+                </div>
+              </button>
+            }
+          </div>
+        }
+      </section>
+
+      <!-- Filter & Comparison Toolbar -->
+      <section class="toolbar-card">
+        <div class="quick-pills">
+          <button
+            type="button"
+            class="pill-btn"
+            [class.pill-btn--active]="statusFilter() === 'all'"
+            (click)="setStatusFilter('all')"
+          >
+            All ({{ reportService.summary().totalChecks }})
+          </button>
+          <button
+            type="button"
+            class="pill-btn pill-btn--danger"
+            [class.pill-btn--active]="statusFilter() === 'will-sync'"
+            (click)="setStatusFilter('will-sync')"
+          >
+            Will Sync ({{ reportService.summary().willSyncCount }})
+          </button>
+          <button
+            type="button"
+            class="pill-btn pill-btn--warn"
+            [class.pill-btn--active]="statusFilter() === 'out-of-sync-enabled'"
+            (click)="setStatusFilter('out-of-sync-enabled')"
+          >
+            Out of Sync - Enabled ({{ reportService.summary().outOfSyncEnabledCount }})
+          </button>
+          <button
+            type="button"
+            class="pill-btn"
+            [class.pill-btn--active]="statusFilter() === 'out-of-sync-all'"
+            (click)="setStatusFilter('out-of-sync-all')"
+          >
+            Out of Sync - All ({{ reportService.summary().outOfSyncAllCount }})
+          </button>
+          <button
+            type="button"
+            class="pill-btn"
+            [class.pill-btn--active]="statusFilter() === 'out-of-sync-disabled'"
+            (click)="setStatusFilter('out-of-sync-disabled')"
+          >
+            Out of Sync - Disabled ({{ reportService.summary().outOfSyncDisabledCount }})
+          </button>
+          <button
+            type="button"
+            class="pill-btn pill-btn--success"
+            [class.pill-btn--active]="statusFilter() === 'in-sync'"
+            (click)="setStatusFilter('in-sync')"
+          >
+            In Sync ({{ reportService.summary().inSyncCount }})
+          </button>
+          @if (reportService.summary().uncorrelatedAccounts > 0) {
+            <button
+              type="button"
+              class="pill-btn"
+              [class.pill-btn--active]="statusFilter() === 'uncorrelated'"
+              (click)="setStatusFilter('uncorrelated')"
+            >
+              Uncorrelated
+            </button>
+          }
+        </div>
+
+        <div class="filter-controls-row">
+          <div class="input-icon-wrap input-icon-wrap--search">
+            <i class="pi pi-search"></i>
+            <input
+              type="text"
+              class="ctrl-input"
+              placeholder="Search identity, account, attribute, or value..."
+              [ngModel]="searchQuery()"
+              (ngModelChange)="searchQuery.set($event)"
+            />
+          </div>
+
+          <select
+            class="ctrl-select"
+            [ngModel]="attributeFilter()"
+            (ngModelChange)="attributeFilter.set($event)"
+          >
+            <option value="ALL">All Attributes</option>
+            @for (a of attributeOptions(); track a) {
+              <option [value]="a">{{ a }}</option>
+            }
+          </select>
+
+          <select
+            class="ctrl-select"
+            [ngModel]="syncConfigFilter()"
+            (ngModelChange)="syncConfigFilter.set($event)"
+          >
+            <option value="ALL">Sync Config: All</option>
+            <option value="ENABLED">Sync Config: Enabled</option>
+            <option value="DISABLED">Sync Config: Disabled</option>
+          </select>
+
+          <select
+            class="ctrl-select"
+            [ngModel]="identityStateFilter()"
+            (ngModelChange)="identityStateFilter.set($event)"
+          >
+            <option value="ALL">Identity State: All</option>
+            @for (st of identityStateOptions(); track st) {
+              <option [value]="st">{{ st }}</option>
+            }
+          </select>
+
+          <select
+            class="ctrl-select"
+            [ngModel]="lifecycleStateFilter()"
+            (ngModelChange)="lifecycleStateFilter.set($event)"
+          >
+            <option value="ALL">Lifecycle State: All</option>
+            @for (lcs of lifecycleStateOptions(); track lcs) {
+              <option [value]="lcs">{{ lcs }}</option>
+            }
+          </select>
+
+          <select
+            class="ctrl-select"
+            [ngModel]="accountStatusFilter()"
+            (ngModelChange)="accountStatusFilter.set($event)"
+          >
+            <option value="ALL">Account Status: All</option>
+            <option value="ENABLED">Account: Enabled</option>
+            <option value="DISABLED">Account: Disabled</option>
+            <option value="LOCKED">Account: Locked</option>
+          </select>
+
+          <label class="toggle-chip" pTooltip="Ignore uppercase/lowercase differences during comparison">
+            <input
+              type="checkbox"
+              [ngModel]="reportService.caseInsensitive()"
+              (ngModelChange)="reportService.caseInsensitive.set($event)"
+            />
+            <span>Case-Insensitive</span>
+          </label>
+
+          <label class="toggle-chip" pTooltip="Trim leading/trailing whitespace before comparing values">
+            <input
+              type="checkbox"
+              [ngModel]="reportService.trimWhitespace()"
+              (ngModelChange)="reportService.trimWhitespace.set($event)"
+            />
+            <span>Trim Whitespace</span>
+          </label>
+
+          @if (hasActiveFilters()) {
+            <button type="button" class="mini-clear-btn" (click)="clearAllFilters()">
+              <i class="pi pi-filter-slash"></i> Reset Filters
+            </button>
+          }
+
+          <button
+            type="button"
+            class="sync-filtered-btn"
+            (click)="openBulkSyncDialog()"
+            [disabled]="filteredUniqueIdentities().length === 0 || reportService.bulkSyncProgress().running"
+            pTooltip="Bulk trigger attribute sync for all unique correlated identities matching current filters"
+            tooltipPosition="top"
+          >
+            <i class="pi pi-sync" [class.pi-spin]="reportService.bulkSyncProgress().running"></i>
+            <span>Sync Filtered ({{ filteredUniqueIdentities().length }})</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Results Data Table -->
+      <section class="table-card">
+        <div class="table-wrap">
+          <table class="sync-table">
+            <thead>
+              <tr>
+                <th (click)="toggleSort('identityName')" class="sortable">
+                  Identity
+                  @if (sortField() === 'identityName') {
+                    <i class="pi" [class.pi-sort-up]="sortDir() === 'asc'" [class.pi-sort-down]="sortDir() === 'desc'"></i>
+                  }
+                </th>
+                <th (click)="toggleSort('accountName')" class="sortable">
+                  Account
+                  @if (sortField() === 'accountName') {
+                    <i class="pi" [class.pi-sort-up]="sortDir() === 'asc'" [class.pi-sort-down]="sortDir() === 'desc'"></i>
+                  }
+                </th>
+                <th (click)="toggleSort('idAttrName')" class="sortable">
+                  Mapping (ID &rarr; Acct)
+                  @if (sortField() === 'idAttrName') {
+                    <i class="pi" [class.pi-sort-up]="sortDir() === 'asc'" [class.pi-sort-down]="sortDir() === 'desc'"></i>
+                  }
+                </th>
+                <th (click)="toggleSort('identityValue')" class="sortable">
+                  Identity Value
+                  @if (sortField() === 'identityValue') {
+                    <i class="pi" [class.pi-sort-up]="sortDir() === 'asc'" [class.pi-sort-down]="sortDir() === 'desc'"></i>
+                  }
+                </th>
+                <th (click)="toggleSort('accountValue')" class="sortable">
+                  Account Value
+                  @if (sortField() === 'accountValue') {
+                    <i class="pi" [class.pi-sort-up]="sortDir() === 'asc'" [class.pi-sort-down]="sortDir() === 'desc'"></i>
+                  }
+                </th>
+                <th (click)="toggleSort('status')" class="sortable">
+                  Sync Status
+                  @if (sortField() === 'status') {
+                    <i class="pi" [class.pi-sort-up]="sortDir() === 'asc'" [class.pi-sort-down]="sortDir() === 'desc'"></i>
+                  }
+                </th>
+                <th class="col-actions">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              @if (pagedRows().length === 0) {
+                <tr>
+                  <td colspan="7" class="empty-table-cell">
+                    No rows match your current filters.
+                  </td>
+                </tr>
+              } @else {
+                @for (row of pagedRows(); track row.rowId) {
+                  <tr [class.row-will-sync]="row.willSync" [class.row-mismatch]="!row.inSync && !row.willSync">
+                    <td>
+                      <div class="cell-primary">
+                        <span class="cell-name" [class.text-muted]="row.isUncorrelated">{{ row.identityName }}</span>
+                      </div>
+                      <div class="cell-badges">
+                        <span class="mini-tag">{{ row.identityState }}</span>
+                        @if (row.lifecycleState !== 'N/A') {
+                          <span class="mini-tag mini-tag--lcs">{{ row.lifecycleState }}</span>
+                        }
+                      </div>
+                    </td>
+                    <td>
+                      <div class="cell-primary">
+                        <span class="cell-name">{{ row.accountName }}</span>
+                      </div>
+                      <div class="cell-sub font-mono" [title]="row.accountNativeId">{{ row.accountNativeId }}</div>
+                      @if (row.accountDisabled || row.accountLocked) {
+                        <div class="cell-badges">
+                          @if (row.accountDisabled) {
+                            <span class="mini-tag mini-tag--disabled">Disabled</span>
+                          }
+                          @if (row.accountLocked) {
+                            <span class="mini-tag mini-tag--locked">Locked</span>
+                          }
+                        </div>
+                      }
+                    </td>
+                    <td>
+                      <div class="cell-mapping font-mono">
+                        <span>{{ row.idAttrName }}</span>
+                        <i class="pi pi-arrow-right mapping-arrow"></i>
+                        <span>{{ row.acctAttrName }}</span>
+                      </div>
+                      <div class="cell-badges">
+                        <span
+                          class="config-badge"
+                          [class.config-badge--on]="row.syncEnabled"
+                          [class.config-badge--off]="!row.syncEnabled"
+                        >
+                          Sync {{ row.syncEnabled ? 'Enabled' : 'Disabled' }}
+                        </span>
+                      </div>
+                    </td>
+                    <td class="val-cell" [class.val-cell--diff]="!row.inSync" (click)="inspectRow(row)">
+                      @if (row.identityValue === '') {
+                        <span class="empty-val">(empty)</span>
+                      } @else {
+                        <span class="val-text font-mono" [title]="row.identityValue">{{ row.identityValue }}</span>
+                      }
+                    </td>
+                    <td class="val-cell" [class.val-cell--diff]="!row.inSync" (click)="inspectRow(row)">
+                      @if (row.accountValue === '') {
+                        <span class="empty-val">(empty)</span>
+                      } @else {
+                        <span class="val-text font-mono" [title]="row.accountValue">{{ row.accountValue }}</span>
+                      }
+                    </td>
+                    <td>
+                      @if (row.inSync) {
+                        <span class="status-badge status-badge--ok">
+                          <i class="pi pi-check"></i> In Sync
+                        </span>
+                      } @else if (row.willSync) {
+                        <span class="status-badge status-badge--will-sync">
+                          <i class="pi pi-sync"></i> Will Sync
+                        </span>
+                      } @else if (row.isUncorrelated) {
+                        <span class="status-badge status-badge--muted">
+                          <i class="pi pi-user-minus"></i> Uncorrelated
+                        </span>
+                      } @else if (row.isInactiveLongTerm) {
+                        <span class="status-badge status-badge--muted">
+                          <i class="pi pi-clock"></i> Ineligible (Long-Term Inactive)
+                        </span>
+                      } @else {
+                        <span class="status-badge status-badge--muted">
+                          <i class="pi pi-minus-circle"></i> Mismatch (Sync Off)
+                        </span>
+                      }
+                    </td>
+                    <td class="col-actions">
+                      <button
+                        type="button"
+                        class="row-action-btn"
+                        (click)="inspectRow(row)"
+                        pTooltip="Inspect full values"
+                        tooltipPosition="left"
+                      >
+                        <i class="pi pi-eye"></i>
+                      </button>
+                      @if (row.identityId) {
+                        <button
+                          type="button"
+                          class="row-action-btn row-action-btn--sync"
+                          (click)="openIdentitySyncConfirm(row)"
+                          pTooltip="Trigger attribute sync for this identity"
+                          tooltipPosition="left"
+                        >
+                          <i class="pi pi-sync"></i>
+                        </button>
+                      }
+                    </td>
+                  </tr>
+                }
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Pagination Footer -->
+        <div class="pagination-bar">
+          <span class="pagination-info">
+            Showing {{ filteredRows().length === 0 ? 0 : (currentPage() - 1) * pageSize() + 1 }}–{{
+              Math.min(currentPage() * pageSize(), filteredRows().length)
+            }}
+            of {{ filteredRows().length.toLocaleString() }} filtered rows
+            ({{ reportService.rows().length.toLocaleString() }} total)
+          </span>
+
+          <div class="pagination-controls">
+            <label class="page-size-label">
+              Rows:
+              <select
+                class="ctrl-select ctrl-select--compact"
+                [ngModel]="pageSize()"
+                (ngModelChange)="pageSize.set($event)"
+              >
+                <option [ngValue]="25">25</option>
+                <option [ngValue]="50">50</option>
+                <option [ngValue]="100">100</option>
+                <option [ngValue]="250">250</option>
+              </select>
+            </label>
+
+            <button
+              type="button"
+              class="page-btn"
+              (click)="goToPage(1)"
+              [disabled]="currentPage() <= 1"
+              pTooltip="First Page"
+            >
+              <i class="pi pi-angle-double-left"></i>
+            </button>
+            <button
+              type="button"
+              class="page-btn"
+              (click)="goToPage(currentPage() - 1)"
+              [disabled]="currentPage() <= 1"
+              pTooltip="Previous Page"
+            >
+              <i class="pi pi-angle-left"></i>
+            </button>
+            <span class="page-indicator font-mono">
+              Page {{ currentPage() }} / {{ totalPages() }}
+            </span>
+            <button
+              type="button"
+              class="page-btn"
+              (click)="goToPage(currentPage() + 1)"
+              [disabled]="currentPage() >= totalPages()"
+              pTooltip="Next Page"
+            >
+              <i class="pi pi-angle-right"></i>
+            </button>
+            <button
+              type="button"
+              class="page-btn"
+              (click)="goToPage(totalPages())"
+              [disabled]="currentPage() >= totalPages()"
+              pTooltip="Last Page"
+            >
+              <i class="pi pi-angle-double-right"></i>
+            </button>
+          </div>
+        </div>
+      </section>
+    } @else if (!reportService.progress().running && reportService.progress().phase === 'idle') {
+      <div class="empty-state">
+        <i class="pi pi-sync empty-state__icon"></i>
+        <h2>Attribute Sync Checker</h2>
+        <p>
+          Select a source above to inspect its attribute sync configuration, account/identity counts, and run a
+          side-by-side comparison before triggering synchronization.
+        </p>
+      </div>
+    }
+  </div>
+</div>
+
+<!-- Row Detail Modal -->
+<p-dialog
+  header="Attribute Comparison Details"
+  [visible]="inspectedRow() !== null"
+  (visibleChange)="!$event && inspectedRow.set(null)"
+  [modal]="true"
+  appendTo="body"
+  [style]="{ width: '740px', maxWidth: '94vw' }"
+>
+  @if (inspectedRow(); as row) {
+    <div class="detail-modal-body">
+      <div class="detail-meta-grid">
+        <div>
+          <span class="meta-k">Identity</span>
+          <span class="meta-v">{{ row.identityName }} ({{ row.identityState }} / LCS: {{ row.lifecycleState }})</span>
+        </div>
+        <div>
+          <span class="meta-k">Account</span>
+          <span class="meta-v">{{ row.accountName }} &middot; <code>{{ row.accountNativeId }}</code></span>
+        </div>
+        <div>
+          <span class="meta-k">Mapping</span>
+          <span class="meta-v font-mono">
+            {{ row.idAttrName }} &rarr; {{ row.acctAttrName }}
+            ({{ row.syncEnabled ? 'Sync Enabled' : 'Sync Disabled' }})
+          </span>
+        </div>
+        <div>
+          <span class="meta-k">Account Flags</span>
+          <span class="meta-v">
+            Disabled: {{ row.accountDisabled ? 'Yes' : 'No' }} &middot; Locked: {{ row.accountLocked ? 'Yes' : 'No' }}
+          </span>
+        </div>
+      </div>
+
+      <div class="detail-compare-grid">
+        <div class="compare-box">
+          <div class="compare-box__title">Identity Attribute Value ({{ row.idAttrName }})</div>
+          <pre class="compare-box__pre">{{ row.identityValue || '(empty)' }}</pre>
+        </div>
+        <div class="compare-box">
+          <div class="compare-box__title">Account Attribute Value ({{ row.acctAttrName }})</div>
+          <pre class="compare-box__pre">{{ row.accountValue || '(empty)' }}</pre>
+        </div>
+      </div>
+    </div>
+  }
+
+  <ng-template #footer>
+    <button type="button" pButton label="Close" class="p-button-text" (click)="inspectedRow.set(null)"></button>
+    @if (inspectedRow()?.identityId) {
+      <button
+        type="button"
+        pButton
+        icon="pi pi-sync"
+        label="Sync This Identity"
+        (click)="openIdentitySyncConfirm(inspectedRow()!); inspectedRow.set(null)"
+      ></button>
+    }
+  </ng-template>
+</p-dialog>
+
+<!-- Confirm Single Identity Sync Modal -->
+<p-dialog
+  header="Confirm Identity Attribute Sync"
+  [visible]="identitySyncTarget() !== null"
+  (visibleChange)="!$event && identitySyncTarget.set(null)"
+  [modal]="true"
+  appendTo="body"
+  [style]="{ width: '560px', maxWidth: '94vw' }"
+>
+  @if (identitySyncTarget(); as target) {
+    <div class="confirm-sync-body">
+      <p>
+        Trigger immediate attribute synchronization for identity
+        <strong>{{ target.identityName }}</strong>?
+      </p>
+      <div class="confirm-details">
+        <div><strong>Identity ID:</strong> <code>{{ target.identityId }}</code></div>
+        <div><strong>Source:</strong> {{ reportService.reportSource()?.name }}</div>
+        <div><strong>Out-of-Sync Enabled Attributes:</strong> {{ identityTargetMismatches().length }}</div>
+      </div>
+      @if (identityTargetMismatches().length > 0) {
+        <ul class="mismatch-list">
+          @for (m of identityTargetMismatches(); track m.rowId) {
+            <li>
+              <code class="font-mono">{{ m.idAttrName }} &rarr; {{ m.acctAttrName }}</code>:
+              "{{ m.accountValue || '(empty)' }}" &rarr; "{{ m.identityValue || '(empty)' }}"
+            </li>
+          }
+        </ul>
+      }
+    </div>
+  }
+
+  <ng-template #footer>
+    <button
+      type="button"
+      pButton
+      label="Cancel"
+      class="p-button-text"
+      [disabled]="triggeringIdentitySync()"
+      (click)="identitySyncTarget.set(null)"
+    ></button>
+    <button
+      type="button"
+      pButton
+      icon="pi pi-sync"
+      label="Trigger Identity Sync"
+      [loading]="triggeringIdentitySync()"
+      (click)="confirmIdentitySync()"
+    ></button>
+  </ng-template>
+</p-dialog>
+
+<!-- Confirm Source-Wide Sync Modal -->
+<p-dialog
+  header="Confirm Source-Wide Attribute Sync"
+  [visible]="sourceSyncConfirmVisible()"
+  (visibleChange)="sourceSyncConfirmVisible.set($event)"
+  [modal]="true"
+  appendTo="body"
+  [style]="{ width: '560px', maxWidth: '94vw' }"
+>
+  @if (reportService.reportSource() || reportService.preview()?.source; as src) {
+    <div class="confirm-sync-body">
+      <p>
+        Trigger source-wide attribute synchronization for <strong>{{ src.name }}</strong>?
+        ISC will evaluate and queue attribute sync updates across all correlated accounts on this source.
+      </p>
+      <div class="confirm-details">
+        <div><strong>Source ID:</strong> <code>{{ src.id }}</code></div>
+        @if (reportService.rows().length > 0) {
+          <div><strong>Estimated Will Sync:</strong> {{ reportService.summary().willSyncCount }}</div>
+          <div><strong>Out of Sync (Enabled):</strong> {{ reportService.summary().outOfSyncEnabledCount }}</div>
+        }
+      </div>
+    </div>
+  }
+
+  <ng-template #footer>
+    <button
+      type="button"
+      pButton
+      label="Cancel"
+      class="p-button-text"
+      [disabled]="triggeringSourceSync()"
+      (click)="sourceSyncConfirmVisible.set(false)"
+    ></button>
+    <button
+      type="button"
+      pButton
+      icon="pi pi-bolt"
+      label="Trigger Source Sync"
+      severity="warn"
+      [loading]="triggeringSourceSync()"
+      (click)="confirmSourceSync()"
+    ></button>
+  </ng-template>
+</p-dialog>
+
+<!-- Full-Source Streaming CSV Export Modal -->
+<p-dialog
+  header="Export Full Source Attribute Sync CSV"
+  [visible]="fullExportDialogVisible()"
+  (visibleChange)="!$event && closeFullExportDialog()"
+  [closable]="!reportService.fullExportProgress().running"
+  [modal]="true"
+  appendTo="body"
+  [style]="{ width: '620px', maxWidth: '94vw' }"
+>
+  @if (reportService.preview(); as prev) {
+    <div class="export-modal-body">
+      <p class="modal-intro">
+        Streams all accounts in <strong>{{ prev.source.name }}</strong> across all
+        <strong>{{ prev.mappings.length }}</strong> configured sync attributes directly into a single CSV file
+        without overwriting your current workspace view.
+      </p>
+
+      <div class="modal-stats-grid">
+        <div class="modal-stat">
+          <span class="meta-k">Total Accounts</span>
+          <span class="meta-v font-mono">{{ prev.totalAccounts.toLocaleString() }}</span>
+        </div>
+        <div class="modal-stat">
+          <span class="meta-k">Linked Identities</span>
+          <span class="meta-v font-mono">{{ prev.totalIdentities.toLocaleString() }}</span>
+        </div>
+        <div class="modal-stat">
+          <span class="meta-k">Estimated CSV Rows</span>
+          <span class="meta-v font-mono">{{ (prev.totalAccounts * prev.mappings.length).toLocaleString() }}</span>
+        </div>
+        <div class="modal-stat">
+          <span class="meta-k">Comparison Options</span>
+          <span class="meta-v">
+            {{ reportService.caseInsensitive() ? 'Case-Insensitive' : 'Exact Case' }} &middot;
+            {{ reportService.trimWhitespace() ? 'Trimmed' : 'Untrimmed' }}
+          </span>
+        </div>
+      </div>
+
+      @if (reportService.fullExportProgress().phase === 'idle') {
+        <div class="modal-concurrency-row">
+          <label class="control-label">Worker Concurrency: {{ fullExportConcurrency() }}</label>
+          <input
+            type="range"
+            class="ctrl-range"
+            min="1"
+            max="20"
+            [ngModel]="fullExportConcurrency()"
+            (ngModelChange)="fullExportConcurrency.set($event)"
+          />
+        </div>
+      } @else {
+        <div class="progress-panel" [class.progress-panel--error]="reportService.fullExportProgress().phase === 'error'">
+          <div class="progress-meta">
+            <span class="progress-msg">
+              @if (reportService.fullExportProgress().running) {
+                <i class="pi pi-spin pi-spinner"></i>
+              } @else if (reportService.fullExportProgress().phase === 'complete') {
+                <i class="pi pi-check-circle"></i>
+              } @else if (reportService.fullExportProgress().phase === 'cancelled') {
+                <i class="pi pi-ban"></i>
+              } @else {
+                <i class="pi pi-exclamation-triangle"></i>
+              }
+              {{ reportService.fullExportProgress().message }}
+            </span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" [style.width.%]="fullExportPercent()"></div>
+          </div>
+          <div class="progress-counters font-mono">
+            <span>
+              Identities: {{ reportService.fullExportProgress().identitiesFetched.toLocaleString() }} /
+              {{ reportService.fullExportProgress().identitiesTarget.toLocaleString() }}
+            </span>
+            <span>
+              Accounts: {{ reportService.fullExportProgress().accountsFetched.toLocaleString() }} /
+              {{ reportService.fullExportProgress().accountsTarget.toLocaleString() }}
+            </span>
+            <span>CSV Rows: {{ reportService.fullExportProgress().rowsWritten.toLocaleString() }}</span>
+            <span>Will Sync: {{ reportService.fullExportProgress().willSyncCount.toLocaleString() }}</span>
+            @if (reportService.fullExportProgress().retries429 > 0) {
+              <span class="badge-429">429 Retries: {{ reportService.fullExportProgress().retries429 }}</span>
+            }
+            @if (reportService.fullExportProgress().failedPages > 0) {
+              <span class="badge-failed">Failed Pages: {{ reportService.fullExportProgress().failedPages }}</span>
+            }
+          </div>
+        </div>
+      }
+    </div>
+  }
+
+  <ng-template #footer>
+    @if (!reportService.fullExportProgress().running) {
+      <button type="button" pButton label="Close" class="p-button-text" (click)="closeFullExportDialog()"></button>
+    } @else {
+      <button
+        type="button"
+        pButton
+        icon="pi pi-times-circle"
+        label="Cancel Export"
+        severity="danger"
+        (click)="cancelFullExport()"
+      ></button>
+    }
+
+    @if (reportService.lastFullExportFile()) {
+      <button
+        type="button"
+        pButton
+        icon="pi pi-download"
+        label="Download CSV Again"
+        (click)="downloadFullExportAgain()"
+      ></button>
+    } @else if (!reportService.fullExportProgress().running && reportService.preview()) {
+      <button
+        type="button"
+        pButton
+        icon="pi pi-file-export"
+        label="Start Full CSV Export"
+        (click)="startFullExport()"
+      ></button>
+    }
+  </ng-template>
+</p-dialog>
+
+<!-- Bulk Sync Filtered Identities Modal -->
+<p-dialog
+  header="Sync Filtered Identities"
+  [visible]="bulkSyncDialogVisible()"
+  (visibleChange)="!$event && closeBulkSyncDialog()"
+  [closable]="!reportService.bulkSyncProgress().running"
+  [modal]="true"
+  appendTo="body"
+  [style]="{ width: '760px', maxWidth: '94vw' }"
+>
+  <div class="bulk-sync-body">
+    <div class="modal-stats-grid">
+      <div class="modal-stat">
+        <span class="meta-k">Unique Correlated Identities</span>
+        <span class="meta-v font-mono">{{ filteredUniqueIdentities().length.toLocaleString() }}</span>
+      </div>
+      <div class="modal-stat">
+        <span class="meta-k">Filtered Rows Matched</span>
+        <span class="meta-v font-mono">{{ filteredRows().length.toLocaleString() }}</span>
+      </div>
+      <div class="modal-stat">
+        <span class="meta-k">Active Filter Scope</span>
+        <span class="meta-v">{{ activeFilterSummary() }}</span>
+      </div>
+    </div>
+
+    @if (filteredUncorrelatedRowCount() > 0) {
+      <div class="inline-alert inline-alert--warn">
+        <i class="pi pi-info-circle"></i>
+        <span>
+          {{ filteredUncorrelatedRowCount() }} uncorrelated row(s) have no linked identity and will be skipped.
+        </span>
+      </div>
+    }
+
+    @if (reportService.bulkSyncProgress().phase === 'idle') {
+      <div class="modal-concurrency-row">
+        <label class="control-label">Sync Concurrency: {{ bulkSyncConcurrency() }}</label>
+        <input
+          type="range"
+          class="ctrl-range"
+          min="1"
+          max="10"
+          [ngModel]="bulkSyncConcurrency()"
+          (ngModelChange)="bulkSyncConcurrency.set($event)"
+        />
+      </div>
+
+      <div class="bulk-results-wrap">
+        <table class="bulk-results-table">
+          <thead>
+            <tr>
+              <th>Identity</th>
+              <th>State / LCS</th>
+              <th>Account</th>
+              <th>Filtered Rows</th>
+              <th>Enabled Mismatches</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (t of filteredUniqueIdentities(); track t.identityId) {
+              <tr>
+                <td>
+                  <div class="cell-name">{{ t.identityName }}</div>
+                  <div class="cell-sub font-mono">{{ t.identityId }}</div>
+                </td>
+                <td>{{ t.identityState }} / {{ t.lifecycleState }}</td>
+                <td>
+                  {{ t.accountName }}
+                  @if (t.accountDisabled) {
+                    <span class="mini-tag mini-tag--disabled">Disabled</span>
+                  }
+                </td>
+                <td class="font-mono">{{ t.filteredRowCount }}</td>
+                <td class="font-mono">{{ t.mismatchEnabledCount }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <div class="progress-panel">
+        <div class="progress-meta">
+          <span class="progress-msg">
+            @if (reportService.bulkSyncProgress().running) {
+              <i class="pi pi-spin pi-spinner"></i>
+              Synchronizing identities ({{ reportService.bulkSyncProgress().completed }} / {{ reportService.bulkSyncProgress().total }})...
+            } @else if (reportService.bulkSyncProgress().phase === 'cancelled') {
+              <i class="pi pi-ban"></i>
+              Bulk sync cancelled ({{ reportService.bulkSyncProgress().completed }} / {{ reportService.bulkSyncProgress().total }} processed).
+            } @else {
+              <i class="pi pi-check-circle"></i>
+              Bulk sync completed in {{ (reportService.bulkSyncProgress().durationMs / 1000).toFixed(1) }}s.
+            }
+          </span>
+          <div class="progress-counters font-mono">
+            <span class="stat-mismatch--zero">Succeeded: {{ reportService.bulkSyncProgress().succeeded }}</span>
+            <span [class.badge-failed]="reportService.bulkSyncProgress().failed > 0">
+              Failed: {{ reportService.bulkSyncProgress().failed }}
+            </span>
+            @if (reportService.bulkSyncProgress().retries429 > 0) {
+              <span class="badge-429">429 Retries: {{ reportService.bulkSyncProgress().retries429 }}</span>
+            }
+          </div>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" [style.width.%]="bulkSyncPercent()"></div>
+        </div>
+      </div>
+
+      <div class="bulk-filter-row">
+        <button
+          type="button"
+          class="pill-btn"
+          [class.pill-btn--active]="bulkSyncResultsFilter() === 'all'"
+          (click)="bulkSyncResultsFilter.set('all')"
+        >
+          All ({{ reportService.bulkSyncProgress().results.length }})
+        </button>
+        <button
+          type="button"
+          class="pill-btn"
+          [class.pill-btn--active]="bulkSyncResultsFilter() === 'failed'"
+          (click)="bulkSyncResultsFilter.set('failed')"
+        >
+          Failed Only ({{ reportService.bulkSyncProgress().failed }})
+        </button>
+      </div>
+
+      <div class="bulk-results-wrap">
+        <table class="bulk-results-table">
+          <thead>
+            <tr>
+              <th>Identity</th>
+              <th>Status</th>
+              <th>Details</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (item of visibleBulkSyncResults(); track item.target.identityId) {
+              <tr>
+                <td>
+                  <div class="cell-name">{{ item.target.identityName }}</div>
+                  <div class="cell-sub font-mono">{{ item.target.identityId }}</div>
+                </td>
+                <td>
+                  <span
+                    class="status-badge"
+                    [class.status-badge--ok]="item.status === 'success'"
+                    [class.status-badge--will-sync]="item.status === 'failed'"
+                    [class.status-badge--warn]="item.status === 'running'"
+                    [class.status-badge--muted]="item.status === 'pending'"
+                  >
+                    {{ item.status | uppercase }}
+                  </span>
+                </td>
+                <td>{{ item.message || (item.status === 'running' ? 'Calling API...' : 'Queued') }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </div>
+
+  <ng-template #footer>
+    @if (reportService.bulkSyncProgress().running) {
+      <button
+        type="button"
+        pButton
+        icon="pi pi-times-circle"
+        label="Cancel Bulk Sync"
+        severity="danger"
+        (click)="cancelBulkSync()"
+      ></button>
+    } @else {
+      <button type="button" pButton label="Close" class="p-button-text" (click)="closeBulkSyncDialog()"></button>
+      @if (reportService.bulkSyncProgress().phase === 'idle') {
+        <button
+          type="button"
+          pButton
+          icon="pi pi-sync"
+          [label]="'Trigger Sync for ' + filteredUniqueIdentities().length + ' Identities'"
+          severity="warn"
+          (click)="startBulkSync()"
+        ></button>
+      } @else {
+        @if (failedBulkTargets().length > 0) {
+          <button
+            type="button"
+            pButton
+            icon="pi pi-refresh"
+            [label]="'Retry Failed (' + failedBulkTargets().length + ')'"
+            severity="warn"
+            (click)="retryFailedBulkSync()"
+          ></button>
+        }
+        <button
+          type="button"
+          pButton
+          icon="pi pi-play"
+          label="Re-run Attribute Sync Check"
+          (click)="rerunCheckAfterBulkSync()"
+        ></button>
+      }
+    }
+  </ng-template>
+</p-dialog>
