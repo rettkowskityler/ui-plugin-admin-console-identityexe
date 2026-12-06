@@ -49,6 +49,7 @@ export interface RequestOptions {
   headers?: Record<string, string>;
   contentType?: string;
   experimental?: boolean;
+  signal?: AbortSignal;
 }
 
 export class PluginApiError extends Error {
@@ -136,7 +137,7 @@ export class SailpointPluginService {
       }
     }
     // Fallback if running locally in isolated development mode
-    return 'https://devrel-ga-25045.api.identitynow-demo.com';
+    return 'https://your-tenant.api.identitynow.com';
   }
 
   getTenantOrg(): string {
@@ -150,7 +151,7 @@ export class SailpointPluginService {
         return match[1];
       }
     }
-    return 'devrel-ga-25045';
+    return 'your-tenant';
   }
 
   getTenantUiUrl(): string {
@@ -203,7 +204,7 @@ export class SailpointPluginService {
       const hostWithoutApi = parsed.host.replace('.api.', '.');
       return `${parsed.protocol}//${hostWithoutApi}`;
     } catch {
-      return 'https://devrel-ga-25045.identitynow-demo.com';
+      return 'https://your-tenant.identitynow.com';
     }
   }
 
@@ -263,7 +264,9 @@ export class SailpointPluginService {
           path.includes('/user-apps') ||
           path.includes('/source-apps') ||
           path.includes('/machine-identities') ||
-          path.includes('/search-attribute-config')
+          path.includes('/search-attribute-config') ||
+          path.includes('/attribute-sync-config') ||
+          path.includes('/synchronize-attributes')
         ) {
           headers['X-SailPoint-Experimental'] = 'true';
         }
@@ -283,6 +286,7 @@ export class SailpointPluginService {
           method,
           headers,
           body: requestBody,
+          signal: options?.signal,
         });
       };
 
@@ -361,6 +365,9 @@ export class SailpointPluginService {
 
       return { data: bodyData, headers: response.headers, totalCount };
     } catch (err: unknown) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        throw err;
+      }
       if (!(err instanceof PluginApiError)) {
         this.apiLog.logApiCall({
           method,

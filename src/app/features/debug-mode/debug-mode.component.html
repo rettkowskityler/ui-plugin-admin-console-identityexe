@@ -52,6 +52,21 @@
             <span class="activity-badge">{{ trackedTasks().length }}</span>
           }
         </button>
+        <button
+          type="button"
+          class="activity-icon-btn activity-icon-btn--attr-sync"
+          [class.activity-icon-btn--active]="activeView() === 'attr-sync'"
+          (click)="setActiveView('attr-sync')"
+          pTooltip="Attribute Sync Checker"
+          tooltipPosition="right"
+        >
+          <i class="pi pi-sync" [class.pi-spin]="attrSyncService.progress().running"></i>
+          @if (attrSyncService.summary().outOfSyncEnabledCount > 0) {
+            <span class="activity-badge activity-badge--error">{{ attrSyncService.summary().outOfSyncEnabledCount }}</span>
+          } @else if (attrSyncService.rows().length > 0) {
+            <span class="activity-badge">{{ attrSyncService.rows().length }}</span>
+          }
+        </button>
       </div>
     </aside>
 
@@ -61,6 +76,14 @@
         <app-log-viewer (backToExplorer)="setActiveView('explorer')" />
       </div>
     }
+
+    <!-- Persistent Attribute Sync Checker Page -->
+    <div
+      class="view-panel view-panel--attr-sync"
+      [style.display]="activeView() === 'attr-sync' ? 'flex' : 'none'"
+    >
+      <app-attribute-sync-checker (backToExplorer)="setActiveView('explorer')" />
+    </div>
 
     <!-- Object Explorer & Main Workspace View -->
     <div

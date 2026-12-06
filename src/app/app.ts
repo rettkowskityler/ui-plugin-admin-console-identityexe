@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, inject, OnInit, signal } from '@angular/core';
+import { Component, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { SailpointPluginService, ThemeService } from '@core';
@@ -27,12 +27,6 @@ export class App implements OnInit {
     ready: 'success',
     failed: 'danger',
   } as const;
-
-  protected readonly logoPath = computed(() =>
-    this.themeService.theme() === 'dark'
-      ? './branding/IdentityEXE2-06.svg'
-      : './branding/IdentityEXE2-05.svg'
-  );
 
   ngOnInit(): void {
     const initialSubPath = this.plugin.context()?.page.subPath ?? '';

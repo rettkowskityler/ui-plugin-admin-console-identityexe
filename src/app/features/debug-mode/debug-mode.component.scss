@@ -48,7 +48,8 @@
   width: 100%;
   min-width: 0;
 
-  &--logs {
+  &--logs,
+  &--attr-sync {
     background: var(--bg-primary);
   }
 
@@ -57,7 +58,8 @@
   }
 }
 
-app-log-viewer {
+app-log-viewer,
+app-attribute-sync-checker {
   display: flex;
   flex: 1;
   width: 100%;
@@ -1534,7 +1536,8 @@ app-log-viewer {
    Activity Bar Badge & Tree Item Extensions
    ========================================================================== */
 .activity-icon-btn--tasks,
-.activity-icon-btn--logs {
+.activity-icon-btn--logs,
+.activity-icon-btn--attr-sync {
   position: relative;
 }
 

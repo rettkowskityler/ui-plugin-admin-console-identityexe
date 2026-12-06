@@ -41,7 +41,7 @@ export class ConnectorRuleStudioComponent {
   readonly tab = input.required<EditorTab>();
   readonly isEditMode = input<boolean>(false);
   readonly reloading = input<boolean>(false);
-  readonly tenantOrg = input<string>('devrel-ga-25045');
+  readonly tenantOrg = input<string>('your-tenant');
 
   readonly tabChange = output<EditorTab>();
   readonly reviewDiff = output<void>();

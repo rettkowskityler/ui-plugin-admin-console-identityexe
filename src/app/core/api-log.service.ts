@@ -41,22 +41,10 @@ function generateId(): string {
 export function buildCurlCommand(
   method: string,
   url: string,
-  headers: Record<string, string>,
-  body?: unknown
+  _headers: Record<string, string>,
+  _body?: unknown
 ): string {
-  const parts: string[] = [`curl -X ${method} "${url}"`];
-
-  for (const [key, value] of Object.entries(headers)) {
-    parts.push(`  -H "${key}: ${value}"`);
-  }
-
-  if (body !== undefined && body !== null && method !== 'GET') {
-    const jsonStr = typeof body === 'string' ? body : JSON.stringify(body, null, 2);
-    // Escape single quotes for bash
-    parts.push(`  -d '${jsonStr.replace(/'/g, "'\\''")}'`);
-  }
-
-  return parts.join(' \\\n');
+  return `${method} ${url}`;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -267,6 +255,6 @@ export class ApiLogService {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
   }
 }

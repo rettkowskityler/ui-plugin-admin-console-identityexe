@@ -16,7 +16,7 @@ export class DiffViewerComponent {
   readonly diff = input.required<DiffResult>();
   readonly objectName = input<string>('Object');
   readonly objectType = input<string>('Object Type');
-  readonly tenantOrg = input<string>('devrel-ga-25045');
+  readonly tenantOrg = input<string>('your-tenant');
 
   readonly confirmChanges = output<void>();
   readonly cancel = output<void>();

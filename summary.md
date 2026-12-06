@@ -15,7 +15,7 @@ The **Administrator Console UI Plugin** brings the speed and layout of the offic
    - **Activity Bar**: Quick toggle between Explorer, Search, and settings.
    - **Explorer Sidebar**: Collapsible tree containing all 13 ISC object types (`Sources`, `Roles`, `Entitlements`, `Access Profiles`, `Transforms`, `Connector Rules`, `Workflows`, `Identity Profiles`, `Accounts`, `Service Desk Integrations`, `Segments`, `SOD Policies`, `Identities`).
    - **Tabbed Editor Canvas**: Multi-document tab manager supporting multiple open objects, active focus, dirty indicators (`•`), and close buttons.
-   - **Status Bar**: Real-time connected tenant indicator (`devrel-ga-25045`), active object endpoint, syntax mode, and encoding.
+   - **Status Bar**: Real-time connected tenant indicator, active object endpoint, syntax mode, and encoding.
 
 2. **Specialized Studios by Object Type**:
    - **Connector Rule Studio**:
@@ -41,17 +41,14 @@ The **Administrator Console UI Plugin** brings the speed and layout of the offic
 5. **Professional Iconography & Zero Emojis**:
    - Built strictly with PrimeNG font icons (`pi pi-*`). Zero emojis in the UI.
 
-6. **Native SailPoint Host Dark Mode Integration**:
+6. **Attribute Sync Checker**:
+   - Dedicated Activity Bar diagnostic tool that previews `attribute-sync-config` mappings and live account/identity counts, extracts accounts and identities in parallel with HTTP 429 backoff and `searchAfter` cursor pagination, models accurate ISC sync eligibility, supports instant in-memory Case-Insensitive/Trim Whitespace toggles, streams full-source CSV exports (`allow-downloads` in `iframeSandbox`), and triggers guarded single-identity, filtered bulk, or source-wide syncs.
+
+7. **Native SailPoint Host Dark Mode Integration**:
    - Directly synchronizes in real time with the SailPoint ISC native user theme (toggled via the user profile menu in the upper-right corner of the SailPoint navigation bar).
    - Eliminated redundant in-plugin manual toggles so the single native switch controls the entire UI seamlessly.
    - Listens to host DOM classes (`.spds-dark`, `.dark`), attributes (`data-theme`), and background luminance via `MutationObserver` and storage events.
-   - Dynamic logo switching:
-     - Dark Mode: `IdentityEXE2-06.svg` (white typography on cyber dark `#02081b`).
-     - Light Mode: `IdentityEXE2-05.svg` (navy `#02081b` typography on clean light `#ffffff`).
    - Unified CSS custom properties powering editor canvas, syntax colors, tabs, gutters, scrollbars, and diff modals.
 
-7. **Deployment Status**:
-   - Successfully uploaded to tenant `devrel-ga-25045` via SailPoint CLI (`sail ui-plugins upload`).
-   - Plugin Instance ID: `dcc0c183-d183-42bf-af83-a5b498b4f888`
-   - Active Asset Bundle: `2d85818a-5e8c-4599-b650-42bf10e7588e`
-   - Live URL: [https://devrel-ga-25045.identitynow-demo.com/ui/plugin/dcc0c183-d183-42bf-af83-a5b498b4f888](https://devrel-ga-25045.identitynow-demo.com/ui/plugin/dcc0c183-d183-42bf-af83-a5b498b4f888)
+8. **Deployment**:
+   - Deployable via SailPoint CLI (`sail ui-plugins upload --env <your-env>`).
