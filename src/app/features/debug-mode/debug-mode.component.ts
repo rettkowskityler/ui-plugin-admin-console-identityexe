@@ -19,6 +19,11 @@ import { JsonEditorComponent } from './editors/json-editor.component';
 import { LogViewerComponent } from './log-viewer/log-viewer.component';
 import { AttributeSyncCheckerComponent } from './attribute-sync/attribute-sync-checker.component';
 import { AttributeSyncReportService } from './attribute-sync/attribute-sync-report.service';
+import { RoleRefresherComponent } from './role-refresher/role-refresher.component';
+import { RoleRefresherService } from './role-refresher/role-refresher.service';
+import { ReportCenterComponent } from './report-center/report-center.component';
+import { TenantLogsComponent } from './tenant-logs/tenant-logs.component';
+import { TenantLogsService } from './tenant-logs/tenant-logs.service';
 import {
   DiffResult,
   EditorTab,
@@ -51,6 +56,9 @@ import {
     JsonEditorComponent,
     LogViewerComponent,
     AttributeSyncCheckerComponent,
+    RoleRefresherComponent,
+    ReportCenterComponent,
+    TenantLogsComponent,
   ],
   providers: [MessageService, DebugModeApiService, DiffEngineService],
   templateUrl: './debug-mode.component.html',
@@ -64,9 +72,11 @@ export class DebugModeComponent implements OnInit, OnDestroy {
   protected readonly themeService = inject(ThemeService);
   protected readonly apiLogService = inject(ApiLogService);
   protected readonly attrSyncService = inject(AttributeSyncReportService);
+  protected readonly roleRefresherService = inject(RoleRefresherService);
+  protected readonly tenantLogsService = inject(TenantLogsService);
 
-  // Top-Level Active Workbench View ('explorer' | 'logs' | 'attr-sync')
-  readonly activeView = signal<'explorer' | 'logs' | 'attr-sync'>('explorer');
+  // Top-Level Active Workbench View ('explorer' | 'logs' | 'attr-sync' | 'role-refresher' | 'report-center' | 'tenant-logs')
+  readonly activeView = signal<'explorer' | 'logs' | 'attr-sync' | 'role-refresher' | 'report-center' | 'tenant-logs'>('explorer');
 
   // Available ISC Object Types
   readonly objectTypes = ISC_OBJECT_TYPES;
@@ -1805,7 +1815,7 @@ export class DebugModeComponent implements OnInit, OnDestroy {
   // Layout & UI Helpers
   // ==========================================================================
 
-  setActiveView(view: 'explorer' | 'logs' | 'attr-sync'): void {
+  setActiveView(view: 'explorer' | 'logs' | 'attr-sync' | 'role-refresher' | 'report-center' | 'tenant-logs'): void {
     this.activeView.set(view);
   }
 

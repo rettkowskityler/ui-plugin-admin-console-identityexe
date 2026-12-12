@@ -3,8 +3,12 @@
   "version": "1.0.0",
   "scripts": {
     "ng": "ng",
+    "discover": "node scripts/discover-reports.mjs",
+    "prestart": "node scripts/discover-reports.mjs",
     "start": "ng serve --ssl",
+    "prebuild": "node scripts/discover-reports.mjs",
     "build": "ng build",
+    "prewatch": "node scripts/discover-reports.mjs",
     "watch": "ng build --watch --configuration development",
     "test": "ng test"
   },

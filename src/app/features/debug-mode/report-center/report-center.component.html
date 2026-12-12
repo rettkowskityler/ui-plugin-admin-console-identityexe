@@ -1,0 +1,1313 @@
+<div class="rc-shell" [class.sidebar-collapsed]="sidebarCollapsed()">
+  <!-- ====================================================================== -->
+  <!-- TOP WORKBENCH BAR                                                      -->
+  <!-- ====================================================================== -->
+  <div class="rc-topbar">
+    <div class="rc-topbar-left">
+      <button
+        type="button"
+        class="rc-back-btn"
+        (click)="backToExplorer.emit()"
+        pTooltip="Return to Object Browser"
+        tooltipPosition="bottom"
+      >
+        <i class="pi pi-arrow-left"></i>
+        <span>Object Browser</span>
+      </button>
+
+      <h1 class="rc-title">
+        <i class="pi pi-chart-bar"></i>
+        Report Center
+      </h1>
+
+      <button
+        type="button"
+        class="rc-icon-btn"
+        (click)="sidebarCollapsed.set(!sidebarCollapsed())"
+        [pTooltip]="sidebarCollapsed() ? 'Expand Report Catalog' : 'Collapse Report Catalog'"
+        tooltipPosition="bottom"
+      >
+        <i class="pi" [ngClass]="sidebarCollapsed() ? 'pi-angle-double-right' : 'pi-bars'"></i>
+      </button>
+
+      <div
+        class="rc-discovery-pill"
+        pTooltip="Add a *.report.ts file to src/app/reports/, then run 'npm run build' and 'sail ui-plugins upload' to publish (or use 'sail ui-plugins link' for local dev)."
+        tooltipPosition="bottom"
+      >
+        <span class="pulse-dot"></span>
+        <i class="pi pi-box"></i>
+        <span>Modular Registry:</span>
+        <strong>{{ allReports().length }} Reports</strong>
+        <code class="rc-code-tag">src/app/reports/*.report.ts</code>
+      </div>
+    </div>
+
+    <div class="rc-topbar-nav">
+      <button
+        type="button"
+        class="rc-nav-tab"
+        [class.active]="activeView() === 'runner'"
+        (click)="activeView.set('runner')"
+      >
+        <i class="pi pi-play-circle"></i>
+        <span>Report Runner</span>
+      </button>
+
+      <button
+        type="button"
+        class="rc-nav-tab"
+        [class.active]="activeView() === 'studio'"
+        (click)="activeView.set('studio')"
+      >
+        <i class="pi pi-code"></i>
+        <span>Template &amp; How-To Studio</span>
+        <span class="rc-tab-badge accent">+ New Report</span>
+      </button>
+
+      <button
+        type="button"
+        class="rc-nav-tab"
+        (click)="openApiLogs.emit()"
+      >
+        <i class="pi pi-server"></i>
+        <span>API Logs</span>
+        <span class="rc-tab-badge" [class.has-err]="apiLog.hasErrors()">
+          {{ apiLog.apiCount() }}
+        </span>
+      </button>
+    </div>
+
+    @if (copyFeedback()) {
+      <div class="rc-toast-pill">
+        <i class="pi pi-check-circle"></i>
+        <span>{{ copyFeedback() }}</span>
+      </div>
+    }
+  </div>
+
+  <!-- ====================================================================== -->
+  <!-- MAIN WORKSPACE BODY (SIDEBAR + CONTENT)                                -->
+  <!-- ====================================================================== -->
+  <div class="rc-body">
+    <!-- ==================================================================== -->
+    <!-- LEFT SIDEBAR: MODULAR REPORT CATALOG                                 -->
+    <!-- ==================================================================== -->
+    @if (!sidebarCollapsed()) {
+      <aside class="rc-sidebar">
+        <div class="rc-sidebar-header">
+          <div class="rc-sidebar-title-row">
+            <span class="rc-sidebar-heading">
+              <i class="pi pi-th-large"></i>
+              Available Reports
+            </span>
+            <span class="rc-count-pill">{{ filteredCatalogReports().length }}</span>
+          </div>
+
+          <div class="rc-search-box">
+            <i class="pi pi-search"></i>
+            <input
+              type="text"
+              placeholder="Search reports, files, tags..."
+              [ngModel]="catalogSearch()"
+              (ngModelChange)="catalogSearch.set($event)"
+            />
+            @if (catalogSearch()) {
+              <button type="button" class="clear-btn" (click)="catalogSearch.set('')">
+                <i class="pi pi-times"></i>
+              </button>
+            }
+          </div>
+
+          <div class="rc-cat-pills">
+            <button
+              type="button"
+              class="rc-cat-pill"
+              [class.active]="catalogCategory() === 'ALL'"
+              (click)="catalogCategory.set('ALL')"
+            >
+              All
+            </button>
+            <button
+              type="button"
+              class="rc-cat-pill"
+              [class.active]="catalogCategory() === 'Accounts & Sources'"
+              (click)="catalogCategory.set('Accounts & Sources')"
+            >
+              Accounts
+            </button>
+            <button
+              type="button"
+              class="rc-cat-pill"
+              [class.active]="catalogCategory() === 'Governance & Certifications'"
+              (click)="catalogCategory.set('Governance & Certifications')"
+            >
+              Certs
+            </button>
+            <button
+              type="button"
+              class="rc-cat-pill"
+              [class.active]="catalogCategory() === 'Identities & Access'"
+              (click)="catalogCategory.set('Identities & Access')"
+            >
+              Identities
+            </button>
+          </div>
+        </div>
+
+        <div class="rc-report-list">
+          @for (rep of filteredCatalogReports(); track rep.id; let idx = $index) {
+            <div
+              class="rc-report-card"
+              [class.active]="activeReport()?.id === rep.id && activeView() === 'runner'"
+              (click)="selectReport(rep.id)"
+            >
+              <div class="rc-report-card-top">
+                <div class="rc-report-icon">
+                  <i [class]="rep.icon"></i>
+                </div>
+                <div class="rc-report-meta">
+                  <div class="rc-report-name-row">
+                    <span class="rc-report-index">#{{ idx + 1 }}</span>
+                    <h4 class="rc-report-name">{{ rep.name }}</h4>
+                  </div>
+                  <span class="rc-report-category">{{ rep.category }}</span>
+                </div>
+                @if (isCustomRuntimeReport(rep.id)) {
+                  <button
+                    type="button"
+                    class="rc-delete-custom-btn"
+                    pTooltip="Remove custom runtime report"
+                    (click)="removeCustomReport(rep.id, $event)"
+                  >
+                    <i class="pi pi-trash"></i>
+                  </button>
+                }
+              </div>
+
+              <p class="rc-report-desc">{{ rep.description }}</p>
+
+              <div class="rc-report-card-footer">
+                <span class="rc-file-badge" [pTooltip]="'Source file: src/app/reports/' + (rep.fileName || rep.id + '.report.ts')">
+                  <i class="pi pi-file-edit"></i>
+                  {{ rep.fileName || (rep.id + '.report.ts') }}
+                </span>
+                @if (rep.tags.includes('Universal')) {
+                  <span class="rc-universal-badge">Universal</span>
+                }
+              </div>
+            </div>
+          } @empty {
+            <div class="rc-empty-catalog">
+              <i class="pi pi-filter-slash"></i>
+              <p>No reports match "{{ catalogSearch() }}"</p>
+            </div>
+          }
+        </div>
+
+        <div class="rc-sidebar-footer">
+          <div class="rc-modular-callout">
+            <div class="callout-head">
+              <i class="pi pi-plus-circle"></i>
+              <span>How to Add a Report</span>
+            </div>
+            <p>
+              Add a <code>*.report.ts</code> file to <code>src/app/reports/</code>, then run <code>npm run build</code> &amp; <code>sail ui-plugins upload</code> (or test live in the Studio).
+            </p>
+            <button
+              type="button"
+              class="rc-btn rc-btn-secondary full-width"
+              (click)="activeView.set('studio'); studioTab.set('howto')"
+            >
+              <i class="pi pi-code"></i>
+              Build &amp; Upload How-To Studio
+            </button>
+          </div>
+        </div>
+      </aside>
+    }
+
+    <!-- ==================================================================== -->
+    <!-- MAIN STAGE                                                           -->
+    <!-- ==================================================================== -->
+    <main class="rc-stage">
+      <!-- ================================================================== -->
+      <!-- VIEW 1: REPORT RUNNER WORKBENCH                                    -->
+      <!-- ================================================================== -->
+      @if (activeView() === 'runner' && activeReport(); as report) {
+        <div class="rc-runner-container">
+          <!-- REPORT HEADER CARD -->
+          <section class="rc-hero-card">
+            <div class="rc-hero-left">
+              <div class="rc-hero-icon">
+                <i [class]="report.icon"></i>
+              </div>
+              <div class="rc-hero-info">
+                <div class="rc-hero-badges">
+                  <span class="rc-badge-category">{{ report.category }}</span>
+                  <span class="rc-badge-file">
+                    <i class="pi pi-code"></i>
+                    src/app/reports/{{ report.fileName || (report.id + '.report.ts') }}
+                  </span>
+                  <span class="rc-badge-version">v{{ report.version }}</span>
+                  @for (ep of report.endpointsUsed; track ep) {
+                    <span class="rc-badge-endpoint">{{ ep }}</span>
+                  }
+                </div>
+                <h2 class="rc-hero-title">{{ report.name }}</h2>
+                <p class="rc-hero-desc">{{ report.description }}</p>
+              </div>
+            </div>
+
+            <div class="rc-hero-actions">
+              <button
+                type="button"
+                class="rc-btn rc-btn-ghost"
+                (click)="showSourceModal.set(true)"
+                pTooltip="Inspect the self-contained TypeScript module for this report"
+                tooltipPosition="bottom"
+              >
+                <i class="pi pi-file-code"></i>
+                <span>View .report.ts</span>
+              </button>
+
+              <button
+                type="button"
+                class="rc-btn rc-btn-ghost"
+                (click)="selectReport(report.id)"
+                [disabled]="loadingMetadata() || runningReport()"
+                pTooltip="Reload dynamic tenant schemas, sources, and filter options"
+                tooltipPosition="bottom"
+              >
+                <i class="pi pi-refresh" [class.pi-spin]="loadingMetadata()"></i>
+                <span>Refresh Schema</span>
+              </button>
+
+              <button
+                type="button"
+                class="rc-btn rc-btn-secondary"
+                (click)="configPanelExpanded.set(!configPanelExpanded())"
+              >
+                <i class="pi" [ngClass]="configPanelExpanded() ? 'pi-chevron-up' : 'pi-sliders-h'"></i>
+                <span>{{ configPanelExpanded() ? 'Hide Config' : 'Filters & Columns' }}</span>
+                <span class="rc-pill-mini">{{ selectedColumnKeys().length }} cols</span>
+              </button>
+
+              <button
+                type="button"
+                class="rc-btn rc-btn-primary rc-run-btn"
+                (click)="runActiveReport()"
+                [disabled]="runningReport() || loadingMetadata()"
+              >
+                @if (runningReport()) {
+                  <i class="pi pi-spin pi-spinner"></i>
+                  <span>Running Report...</span>
+                } @else {
+                  <i class="pi pi-play"></i>
+                  <span>Run Report</span>
+                }
+              </button>
+            </div>
+          </section>
+
+          <!-- LIVE EXECUTION PROGRESS BAR -->
+          @if (runningReport()) {
+            <div class="rc-progress-banner">
+              <div class="rc-progress-top">
+                <div class="rc-progress-msg">
+                  <i class="pi pi-spin pi-cog"></i>
+                  <span>{{ progressMessage() }}</span>
+                </div>
+                <div class="rc-progress-stats">
+                  @if (progressRows() > 0) {
+                    <span class="rows-badge">{{ progressRows() }} records processed</span>
+                  }
+                  <strong>{{ progressPercent() }}%</strong>
+                </div>
+              </div>
+              <div class="rc-progress-track">
+                <div class="rc-progress-fill" [style.width.%]="progressPercent()"></div>
+              </div>
+            </div>
+          }
+
+          <!-- ERROR BANNERS -->
+          @if (metadataError()) {
+            <div class="rc-alert rc-alert-error">
+              <i class="pi pi-exclamation-triangle"></i>
+              <div class="rc-alert-body">
+                <strong>Metadata Load Error:</strong>
+                <span>{{ metadataError() }}</span>
+              </div>
+              <button type="button" class="rc-btn rc-btn-ghost" (click)="selectReport(report.id)">
+                Retry
+              </button>
+            </div>
+          }
+
+          @if (runError()) {
+            <div class="rc-alert rc-alert-error">
+              <i class="pi pi-times-circle"></i>
+              <div class="rc-alert-body">
+                <strong>Report Execution Failed:</strong>
+                <span>{{ runError() }}</span>
+              </div>
+            </div>
+          }
+
+          <!-- ============================================================== -->
+          <!-- CONFIGURATION DRAWER: FILTERS (LEFT) + COLUMNS (RIGHT)         -->
+          <!-- ============================================================== -->
+          @if (configPanelExpanded()) {
+            <section class="rc-config-grid">
+              <!-- LEFT PANEL: DYNAMIC REPORT FILTERS -->
+              <div class="rc-config-panel">
+                <div class="rc-panel-header">
+                  <div class="rc-panel-title">
+                    <i class="pi pi-filter"></i>
+                    <h3>1. Report Filter Options</h3>
+                  </div>
+                  @if (loadingMetadata()) {
+                    <span class="rc-loading-tag">
+                      <i class="pi pi-spin pi-spinner"></i> Loading tenant options...
+                    </span>
+                  } @else if (activeMetadata(); as meta) {
+                    <span class="rc-panel-subtitle">{{ meta.filters.length }} configurable filters</span>
+                  }
+                </div>
+
+                @if (loadingMetadata()) {
+                  <div class="rc-skeleton-area">
+                    <div class="rc-skeleton-bar"></div>
+                    <div class="rc-skeleton-bar short"></div>
+                    <div class="rc-skeleton-box"></div>
+                  </div>
+                } @else if (activeMetadata(); as meta) {
+                  <div class="rc-filters-list">
+                    @for (field of meta.filters; track field.key) {
+                      <div class="rc-filter-field" [class.full-span]="field.type === 'multiselect'">
+                        <div class="rc-field-label-row">
+                          <label class="rc-field-label">{{ field.label }}</label>
+                          @if (field.type === 'multiselect') {
+                            <div class="rc-multiselect-actions">
+                              <span class="selected-count">
+                                {{ (getFilterValue(field.key) || []).length }} selected
+                              </span>
+                              <button
+                                type="button"
+                                class="rc-link-btn"
+                                (click)="selectAllMultiselectOptions(field)"
+                              >
+                                Select All
+                              </button>
+                              <button
+                                type="button"
+                                class="rc-link-btn"
+                                (click)="clearMultiselectOptions(field)"
+                              >
+                                Clear
+                              </button>
+                            </div>
+                          }
+                          @if (field.key === 'startDate') {
+                            <div class="rc-date-presets">
+                              <button type="button" class="rc-link-btn" (click)="applyDateRangePreset(30)">30d</button>
+                              <button type="button" class="rc-link-btn" (click)="applyDateRangePreset(90)">90d</button>
+                              <button type="button" class="rc-link-btn" (click)="applyDateRangePreset(365)">1yr</button>
+                              <button type="button" class="rc-link-btn" (click)="applyDateRangePreset(null)">All</button>
+                            </div>
+                          }
+                        </div>
+
+                        @if (field.description) {
+                          <p class="rc-field-helper">{{ field.description }}</p>
+                        }
+
+                        <!-- MULTISELECT FILTER -->
+                        @if (field.type === 'multiselect') {
+                          @if ((field.options || []).length > 5) {
+                            <div class="rc-mini-search">
+                              <i class="pi pi-search"></i>
+                              <input
+                                type="text"
+                                [placeholder]="field.placeholder || 'Filter options...'"
+                                [ngModel]="getMultiselectSearch(field.key)"
+                                (ngModelChange)="setMultiselectSearch(field.key, $event)"
+                              />
+                            </div>
+                          }
+
+                          <div class="rc-multiselect-grid">
+                            @for (opt of getFilteredMultiselectOptions(field); track opt.value) {
+                              <div
+                                class="rc-option-chip"
+                                [class.selected]="isMultiselectOptionSelected(field.key, opt.value)"
+                                (click)="toggleMultiselectOption(field, opt.value)"
+                              >
+                                <div class="rc-checkbox">
+                                  @if (isMultiselectOptionSelected(field.key, opt.value)) {
+                                    <i class="pi pi-check"></i>
+                                  }
+                                </div>
+                                <div class="rc-option-text">
+                                  <span class="opt-label">{{ opt.label }}</span>
+                                  @if (opt.description) {
+                                    <span class="opt-desc">{{ opt.description }}</span>
+                                  }
+                                </div>
+                                @if (opt.badge) {
+                                  <span class="opt-badge">{{ opt.badge }}</span>
+                                }
+                              </div>
+                            } @empty {
+                              <div class="rc-empty-inline">No matching options found.</div>
+                            }
+                          </div>
+                        }
+
+                        <!-- SELECT FILTER -->
+                        @if (field.type === 'select') {
+                          <div class="rc-dropdown-container" (click)="$event.stopPropagation()">
+                            <button
+                              type="button"
+                              class="rc-dropdown-trigger"
+                              [class.rc-dropdown-trigger--open]="openDropdownKey() === 'filter:' + field.key"
+                              (click)="toggleDropdown('filter:' + field.key, $event)"
+                            >
+                              <span class="rc-dropdown-trigger__label" [title]="getSelectedOptionLabel(field)">
+                                {{ getSelectedOptionLabel(field) }}
+                              </span>
+                              <i
+                                class="pi pi-chevron-down rc-dropdown-trigger__chevron"
+                                [class.rc-dropdown-trigger__chevron--up]="openDropdownKey() === 'filter:' + field.key"
+                              ></i>
+                            </button>
+
+                            @if (openDropdownKey() === 'filter:' + field.key) {
+                              <div class="rc-dropdown-menu" (click)="$event.stopPropagation()">
+                                <div class="rc-dropdown-list">
+                                  @for (opt of field.options || []; track opt.value) {
+                                    <button
+                                      type="button"
+                                      class="rc-dropdown-item"
+                                      [class.rc-dropdown-item--selected]="getFilterValue(field.key) === opt.value"
+                                      (click)="selectFilterOption(field, opt.value)"
+                                    >
+                                      <span class="rc-dropdown-item__name" [title]="opt.label">{{ opt.label }}</span>
+                                      <span class="rc-dropdown-item__right">
+                                        @if (opt.badge) {
+                                          <span class="rc-dropdown-badge">{{ opt.badge }}</span>
+                                        }
+                                        @if (getFilterValue(field.key) === opt.value) {
+                                          <i class="pi pi-check rc-dropdown-check"></i>
+                                        }
+                                      </span>
+                                    </button>
+                                  }
+                                </div>
+                              </div>
+                            }
+                          </div>
+                        }
+
+                        <!-- DATE FILTER -->
+                        @if (field.type === 'date') {
+                          <input
+                            type="date"
+                            class="rc-input"
+                            [ngModel]="getFilterValue(field.key)"
+                            (ngModelChange)="setFilterValue(field, $event)"
+                          />
+                        }
+
+                        <!-- TEXT FILTER -->
+                        @if (field.type === 'text') {
+                          <input
+                            type="text"
+                            class="rc-input"
+                            [placeholder]="field.placeholder || ''"
+                            [ngModel]="getFilterValue(field.key)"
+                            (ngModelChange)="setFilterValue(field, $event)"
+                          />
+                        }
+
+                        <!-- NUMBER FILTER -->
+                        @if (field.type === 'number') {
+                          <input
+                            type="number"
+                            class="rc-input"
+                            [ngModel]="getFilterValue(field.key)"
+                            (ngModelChange)="setFilterValue(field, $event)"
+                          />
+                        }
+
+                        <!-- BOOLEAN FILTER -->
+                        @if (field.type === 'boolean') {
+                          <label class="rc-boolean-toggle">
+                            <input
+                              type="checkbox"
+                              [ngModel]="getFilterValue(field.key)"
+                              (ngModelChange)="setFilterValue(field, $event)"
+                            />
+                            <span class="toggle-track"></span>
+                            <span class="toggle-text">
+                              {{ getFilterValue(field.key) ? 'Enabled' : 'Disabled' }}
+                            </span>
+                          </label>
+                        }
+                      </div>
+                    }
+                  </div>
+                }
+              </div>
+
+              <!-- RIGHT PANEL: DYNAMIC COLUMN & ATTRIBUTE PICKER -->
+              <div class="rc-config-panel">
+                <div class="rc-panel-header">
+                  <div class="rc-panel-title">
+                    <i class="pi pi-table"></i>
+                    <h3>2. Included Columns &amp; Attributes</h3>
+                  </div>
+
+                  <div class="rc-col-header-right">
+                    @if (loadingColumns()) {
+                      <span class="rc-loading-tag">
+                        <i class="pi pi-spin pi-spinner"></i> Discovering source schema...
+                      </span>
+                    }
+                    <span class="rc-selected-pill">
+                      {{ selectedColumnKeys().length }} / {{ (activeMetadata()?.availableColumns || []).length }} Selected
+                    </span>
+                  </div>
+                </div>
+
+                @if (loadingMetadata()) {
+                  <div class="rc-skeleton-area">
+                    <div class="rc-skeleton-bar"></div>
+                    <div class="rc-skeleton-box"></div>
+                  </div>
+                } @else if (activeMetadata(); as meta) {
+                  <div class="rc-column-toolbar">
+                    <div class="rc-mini-search flex-1">
+                      <i class="pi pi-search"></i>
+                      <input
+                        type="text"
+                        placeholder="Search columns or schema attribute keys..."
+                        [ngModel]="columnSearch()"
+                        (ngModelChange)="columnSearch.set($event)"
+                      />
+                      @if (columnSearch()) {
+                        <button type="button" class="clear-btn" (click)="columnSearch.set('')">
+                          <i class="pi pi-times"></i>
+                        </button>
+                      }
+                    </div>
+
+                    <div class="rc-col-quick-btns">
+                      <button type="button" class="rc-link-btn" (click)="selectAllVisibleColumns()">
+                        + All Visible
+                      </button>
+                      <button type="button" class="rc-link-btn" (click)="resetDefaultColumns()">
+                        Defaults
+                      </button>
+                      <button type="button" class="rc-link-btn" (click)="clearOptionalColumns()">
+                        Minimal
+                      </button>
+                    </div>
+                  </div>
+
+                  @if (columnGroups().length > 2) {
+                    <div class="rc-group-tabs">
+                      @for (grp of columnGroups(); track grp) {
+                        <button
+                          type="button"
+                          class="rc-group-tab"
+                          [class.active]="columnGroupFilter() === grp"
+                          (click)="columnGroupFilter.set(grp)"
+                        >
+                          {{ grp }}
+                        </button>
+                      }
+                    </div>
+                  }
+
+                  <div class="rc-columns-grid">
+                    @for (col of filteredAvailableColumns(); track col.key) {
+                      <div
+                        class="rc-col-card"
+                        [class.selected]="isColumnSelected(col.key)"
+                        (click)="toggleColumn(col.key)"
+                        [pTooltip]="col.description || col.key"
+                        tooltipPosition="top"
+                      >
+                        <div class="rc-checkbox">
+                          @if (isColumnSelected(col.key)) {
+                            <i class="pi pi-check"></i>
+                          }
+                        </div>
+                        <div class="rc-col-info">
+                          <span class="col-label">{{ col.label }}</span>
+                          <code class="col-key">{{ col.key }}</code>
+                        </div>
+                        <span class="col-group-badge">{{ col.group }}</span>
+                      </div>
+                    } @empty {
+                      <div class="rc-empty-inline">
+                        No columns match "{{ columnSearch() }}"
+                      </div>
+                    }
+                  </div>
+                }
+              </div>
+            </section>
+          }
+
+          <!-- ============================================================== -->
+          <!-- EXECUTION RESULTS & EXPORT TABLE                               -->
+          <!-- ============================================================== -->
+          @if (executionResult(); as result) {
+            <section class="rc-results-section">
+              <!-- SUMMARY KPI CARDS -->
+              @if (result.summaryMetrics && result.summaryMetrics.length > 0) {
+                <div class="rc-kpi-grid">
+                  @for (kpi of result.summaryMetrics; track kpi.label) {
+                    <div class="rc-kpi-card" [attr.data-tone]="kpi.tone || 'primary'">
+                      <div class="rc-kpi-icon">
+                        <i [class]="kpi.icon || 'pi pi-chart-bar'"></i>
+                      </div>
+                      <div class="rc-kpi-content">
+                        <span class="rc-kpi-label">{{ kpi.label }}</span>
+                        <strong class="rc-kpi-value">{{ kpi.value }}</strong>
+                      </div>
+                    </div>
+                  }
+                </div>
+              }
+
+              <!-- WARNINGS / INFO CALLOUTS -->
+              @if (result.warnings && result.warnings.length > 0) {
+                <div class="rc-warnings-box">
+                  @for (warn of result.warnings; track warn) {
+                    <div class="rc-warning-item">
+                      <i class="pi pi-info-circle"></i>
+                      <span>{{ warn }}</span>
+                    </div>
+                  }
+                </div>
+              }
+
+              <!-- OFFICIAL CAMPAIGN CSV ARTIFACTS BAR (Used by Report 2) -->
+              @if (result.artifacts && result.artifacts.length > 0) {
+                <div class="rc-artifacts-bar">
+                  <div class="rc-artifacts-label">
+                    <i class="pi pi-file-export"></i>
+                    <div>
+                      <strong>Official SailPoint Campaign Status CSV Reports</strong>
+                      <span>Direct raw CSV artifacts retrieved from <code>/reports/v1/&#123;taskResultId&#125;</code></span>
+                    </div>
+                  </div>
+                  <div class="rc-artifacts-list">
+                    @for (art of result.artifacts; track art.name) {
+                      <button
+                        type="button"
+                        class="rc-artifact-btn"
+                        (click)="downloadArtifact(art)"
+                        [pTooltip]="art.description || 'Download raw CSV file'"
+                        tooltipPosition="top"
+                      >
+                        <i class="pi pi-download"></i>
+                        <span>{{ art.name }}</span>
+                      </button>
+                    }
+                  </div>
+                </div>
+              }
+
+              <!-- DATA GRID CARD -->
+              <div class="rc-table-card">
+                <div class="rc-table-toolbar">
+                  <div class="rc-table-toolbar-left">
+                    <div class="rc-mini-search table-filter">
+                      <i class="pi pi-search"></i>
+                      <input
+                        type="text"
+                        placeholder="Quick filter across {{ result.rows.length }} rows..."
+                        [ngModel]="tableSearch()"
+                        (ngModelChange)="tableSearch.set($event); currentPage.set(1)"
+                      />
+                      @if (tableSearch()) {
+                        <button type="button" class="clear-btn" (click)="tableSearch.set('')">
+                          <i class="pi pi-times"></i>
+                        </button>
+                      }
+                    </div>
+
+                    <span class="rc-row-counter">
+                      Showing <strong>{{ filteredAndSortedRows().length }}</strong> of {{ result.rows.length }} rows
+                      &bull; <strong>{{ activeVisibleColumns().length }}</strong> columns
+                    </span>
+                  </div>
+
+                  <div class="rc-table-toolbar-right">
+                    <button
+                      type="button"
+                      class="rc-btn rc-btn-secondary"
+                      (click)="exportJson()"
+                      [disabled]="filteredAndSortedRows().length === 0"
+                    >
+                      <i class="pi pi-code"></i>
+                      <span>Export JSON</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      class="rc-btn rc-btn-primary"
+                      (click)="exportCsv()"
+                      [disabled]="filteredAndSortedRows().length === 0"
+                    >
+                      <i class="pi pi-download"></i>
+                      <span>Export CSV ({{ filteredAndSortedRows().length }})</span>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- SCROLLABLE DATA TABLE -->
+                <div class="rc-table-viewport">
+                  <table class="rc-data-table">
+                    <thead>
+                      <tr>
+                        <th class="rc-th-index">#</th>
+                        @for (col of activeVisibleColumns(); track col.key) {
+                          <th
+                            class="rc-th-sortable"
+                            (click)="toggleSort(col.key)"
+                            [class.sorted]="sortColumn() === col.key"
+                          >
+                            <div class="th-inner">
+                              <span>{{ col.label }}</span>
+                              <i
+                                class="pi sort-icon"
+                                [ngClass]="
+                                  sortColumn() === col.key
+                                    ? sortDirection() === 'asc'
+                                      ? 'pi-sort-amount-up-alt'
+                                      : 'pi-sort-amount-down'
+                                    : 'pi-sort-alt'
+                                "
+                              ></i>
+                            </div>
+                            <code class="th-key">{{ col.key }}</code>
+                          </th>
+                        }
+                        <th class="rc-th-actions">Inspect</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (row of pagedRows(); track $index; let rIdx = $index) {
+                        <tr>
+                          <td class="rc-td-index">
+                            {{ (currentPage() - 1) * pageSize() + rIdx + 1 }}
+                          </td>
+                          @for (col of activeVisibleColumns(); track col.key) {
+                            <td>
+                              @if (col.type === 'badge' && row[col.key]) {
+                                <span class="rc-cell-badge" [ngClass]="getBadgeTone(row[col.key])">
+                                  {{ row[col.key] }}
+                                </span>
+                              } @else if (col.type === 'boolean') {
+                                <span
+                                  class="rc-cell-badge"
+                                  [ngClass]="row[col.key] ? 'badge-success' : 'badge-neutral'"
+                                >
+                                  {{ formatCellValue(row, col) }}
+                                </span>
+                              } @else {
+                                <span class="rc-cell-text">{{ formatCellValue(row, col) }}</span>
+                              }
+                            </td>
+                          }
+                          <td class="rc-td-actions">
+                            <button
+                              type="button"
+                              class="rc-icon-btn mini"
+                              (click)="inspectRow(row)"
+                              pTooltip="Inspect Raw Record JSON"
+                              tooltipPosition="left"
+                            >
+                              <i class="pi pi-eye"></i>
+                            </button>
+                          </td>
+                        </tr>
+                      } @empty {
+                        <tr>
+                          <td [attr.colspan]="activeVisibleColumns().length + 2" class="rc-empty-table-cell">
+                            <i class="pi pi-inbox"></i>
+                            <p>No records match the current filter criteria.</p>
+                          </td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+
+                <!-- PAGINATION FOOTER -->
+                <div class="rc-table-footer">
+                  <div class="rc-page-size">
+                    <span>Rows per page:</span>
+                    <div class="rc-dropdown-container rc-dropdown-container--compact" (click)="$event.stopPropagation()">
+                      <button
+                        type="button"
+                        class="rc-dropdown-trigger rc-dropdown-trigger--compact"
+                        [class.rc-dropdown-trigger--open]="openDropdownKey() === 'page-size'"
+                        (click)="toggleDropdown('page-size', $event)"
+                      >
+                        <span class="rc-dropdown-trigger__label font-mono">{{ pageSize() }}</span>
+                        <i
+                          class="pi pi-chevron-down rc-dropdown-trigger__chevron"
+                          [class.rc-dropdown-trigger__chevron--up]="openDropdownKey() === 'page-size'"
+                        ></i>
+                      </button>
+
+                      @if (openDropdownKey() === 'page-size') {
+                        <div class="rc-dropdown-menu rc-dropdown-menu--up rc-dropdown-menu--compact" (click)="$event.stopPropagation()">
+                          <div class="rc-dropdown-list">
+                            @for (size of pageSizeOptions; track size) {
+                              <button
+                                type="button"
+                                class="rc-dropdown-item"
+                                [class.rc-dropdown-item--selected]="pageSize() === size"
+                                (click)="selectPageSizeOption(size)"
+                              >
+                                <span class="rc-dropdown-item__name font-mono">{{ size }}</span>
+                                <span class="rc-dropdown-item__right">
+                                  @if (pageSize() === size) {
+                                    <i class="pi pi-check rc-dropdown-check"></i>
+                                  }
+                                </span>
+                              </button>
+                            }
+                          </div>
+                        </div>
+                      }
+                    </div>
+                  </div>
+
+                  <div class="rc-pagination-controls">
+                    <button
+                      type="button"
+                      class="rc-btn rc-btn-ghost mini"
+                      [disabled]="currentPage() <= 1"
+                      (click)="prevPage()"
+                    >
+                      <i class="pi pi-chevron-left"></i> Prev
+                    </button>
+                    <span class="rc-page-indicator">
+                      Page <strong>{{ currentPage() }}</strong> of <strong>{{ totalPages() }}</strong>
+                    </span>
+                    <button
+                      type="button"
+                      class="rc-btn rc-btn-ghost mini"
+                      [disabled]="currentPage() >= totalPages()"
+                      (click)="nextPage()"
+                    >
+                      Next <i class="pi pi-chevron-right"></i>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </section>
+          } @else if (!runningReport()) {
+            <!-- READY TO RUN PLACEHOLDER -->
+            <div class="rc-ready-state">
+              <div class="rc-ready-icon">
+                <i [class]="report.icon"></i>
+              </div>
+              <h3>Ready to Execute: {{ report.name }}</h3>
+              <p>
+                Configure your filter criteria and desired columns above, then click
+                <strong>Run Report</strong> to query live data from
+                <code>{{ plugin.getTenantOrg() || 'your SailPoint ISC tenant' }}</code>.
+              </p>
+              <button
+                type="button"
+                class="rc-btn rc-btn-primary rc-run-btn-lg"
+                (click)="runActiveReport()"
+              >
+                <i class="pi pi-play"></i>
+                <span>Run {{ report.name }} Now</span>
+              </button>
+            </div>
+          }
+        </div>
+      }
+
+      <!-- ================================================================== -->
+      <!-- VIEW 2: TEMPLATE & HOW-TO STUDIO                                   -->
+      <!-- ================================================================== -->
+      @if (activeView() === 'studio') {
+        <div class="rc-studio-container">
+          <div class="rc-studio-header">
+            <div>
+              <div class="rc-hero-badges">
+                <span class="rc-badge-category">Modular Plugin Architecture</span>
+                <span class="rc-badge-file">scripts/discover-reports.mjs</span>
+              </div>
+              <h2>Report Template, Build &amp; Upload How-To Studio</h2>
+              <p>
+                Add new reports by placing a <code>*.report.ts</code> file in <code>src/app/reports/</code> (no Angular component or routing edits needed), then build and upload with the <code>sail</code> CLI.
+              </p>
+            </div>
+
+            <div class="rc-studio-tabs">
+              <button
+                type="button"
+                class="rc-studio-tab"
+                [class.active]="studioTab() === 'howto'"
+                (click)="studioTab.set('howto')"
+              >
+                <i class="pi pi-book"></i>
+                <span>How-To Guide</span>
+              </button>
+              <button
+                type="button"
+                class="rc-studio-tab"
+                [class.active]="studioTab() === 'generator'"
+                (click)="studioTab.set('generator')"
+              >
+                <i class="pi pi-sliders-h"></i>
+                <span>Interactive .report.ts Generator</span>
+              </button>
+              <button
+                type="button"
+                class="rc-studio-tab"
+                [class.active]="studioTab() === 'template'"
+                (click)="studioTab.set('template')"
+              >
+                <i class="pi pi-file-code"></i>
+                <span>Starter _template.report.ts</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- STUDIO TAB 1: HOW-TO GUIDE -->
+          @if (studioTab() === 'howto') {
+            <div class="rc-howto-grid">
+              <div class="rc-howto-card">
+                <div class="step-badge">Step 1</div>
+                <h3>Copy the Starter Template or Generate One</h3>
+                <p>
+                  Duplicate <code>src/app/reports/_template.report.ts</code> and rename it using the
+                  <code>*.report.ts</code> suffix (files starting with <code>_</code> are ignored by the scanner):
+                </p>
+                <pre class="rc-code-block">cp src/app/reports/_template.report.ts src/app/reports/my-custom-audit.report.ts</pre>
+                <p class="rc-howto-note">
+                  Or use the <strong>Interactive .report.ts Generator</strong> tab right here in the UI to configure your endpoint and columns and download the ready-to-drop file!
+                </p>
+              </div>
+
+              <div class="rc-howto-card">
+                <div class="step-badge">Step 2</div>
+                <h3>Implement the <code>ReportPluginModule</code> Contract</h3>
+                <p>
+                  Every report file exports a single <code>ReportPluginModule</code> object with metadata, dynamic filter/column discovery (<code>loadMetadata</code>), and an execution function (<code>run</code>):
+                </p>
+                <ul class="rc-feature-list">
+                  <li>
+                    <i class="pi pi-check-circle"></i>
+                    <div>
+                      <strong><code>loadMetadata(ctx)</code></strong> — Query the tenant on load (e.g., fetch sources, schemas, or attributes) and return dynamic <code>filters</code> and <code>availableColumns</code>.
+                    </div>
+                  </li>
+                  <li>
+                    <i class="pi pi-check-circle"></i>
+                    <div>
+                      <strong><code>onFilterChange(ctx, filters, meta)</code></strong> — Optional hook to dynamically update available columns when the user changes a filter (like selecting specific Sources).
+                    </div>
+                  </li>
+                  <li>
+                    <i class="pi pi-check-circle"></i>
+                    <div>
+                      <strong><code>run(ctx, params)</code></strong> — Execute SailPoint V1 API calls via <code>ctx.plugin.get()</code> / <code>ctx.plugin.post()</code>, stream progress via <code>ctx.reportProgress()</code>, and return <code>rows</code> + <code>summaryMetrics</code>.
+                    </div>
+                  </li>
+                </ul>
+              </div>
+
+              <div class="rc-howto-card">
+                <div class="step-badge">Step 3</div>
+                <h3>Build &amp; Upload to Your Tenant (or Link Locally)</h3>
+                <p>
+                  When you run <code>npm run build</code> (or <code>npm start</code>), the pre-build script <code>scripts/discover-reports.mjs</code> scans <code>src/app/reports/*.report.ts</code> and bundles every report module automatically. Then upload the new bundle to SailPoint ISC with the <code>sail</code> CLI:
+                </p>
+                <pre class="rc-code-block"># 1. Scan src/app/reports/*.report.ts &amp; build production bundle:
+npm run build
+
+# 2. Upload the compiled bundle to your SailPoint ISC tenant:
+$env:SAIL_EXPERIMENTAL_UI_PLUGINS = "1"
+sail ui-plugins upload --env &lt;your-env&gt;
+
+# Optional: Live local development without re-uploading on each change:
+sail ui-plugins link --env &lt;your-env&gt;
+npm start</pre>
+                <div class="rc-discovered-files-box">
+                  <span class="box-title">Bundled Report Files in <code>src/app/reports/</code>:</span>
+                  <div class="file-chips">
+                    @for (f of discoveredFiles(); track f) {
+                      <span class="rc-file-badge"><i class="pi pi-check"></i> {{ f }}</span>
+                    }
+                  </div>
+                </div>
+              </div>
+            </div>
+          }
+
+          <!-- STUDIO TAB 2: INTERACTIVE .REPORT.TS GENERATOR -->
+          @if (studioTab() === 'generator') {
+            <div class="rc-generator-layout">
+              <div class="rc-generator-form-card">
+                <div class="rc-panel-header">
+                  <div class="rc-panel-title">
+                    <i class="pi pi-cog"></i>
+                    <h3>Configure Report Module</h3>
+                  </div>
+                </div>
+
+                <div class="rc-preset-bar">
+                  <span class="preset-label">Load Starter Preset:</span>
+                  <button type="button" class="rc-cat-pill" (click)="applyPresetBlueprint('roles')">
+                    Roles Audit
+                  </button>
+                  <button type="button" class="rc-cat-pill" (click)="applyPresetBlueprint('access-profiles')">
+                    Access Profiles
+                  </button>
+                  <button type="button" class="rc-cat-pill" (click)="applyPresetBlueprint('entitlements')">
+                    Entitlements
+                  </button>
+                  <button type="button" class="rc-cat-pill" (click)="applyPresetBlueprint('workflows')">
+                    Workflows
+                  </button>
+                  <button type="button" class="rc-cat-pill" (click)="applyPresetBlueprint('sod')">
+                    SOD Policies
+                  </button>
+                </div>
+
+                <div class="rc-form-grid">
+                  <div class="rc-filter-field">
+                    <label class="rc-field-label">Report ID (Filename Prefix)</label>
+                    <input
+                      type="text"
+                      class="rc-input"
+                      [ngModel]="blueprintForm().id"
+                      (ngModelChange)="updateBlueprintField('id', $event)"
+                      placeholder="e.g. roles-governance-audit"
+                    />
+                    <span class="rc-field-helper">
+                      File will be named <code>src/app/reports/{{ blueprintForm().id }}.report.ts</code>
+                    </span>
+                  </div>
+
+                  <div class="rc-filter-field">
+                    <label class="rc-field-label">Report Display Name</label>
+                    <input
+                      type="text"
+                      class="rc-input"
+                      [ngModel]="blueprintForm().name"
+                      (ngModelChange)="updateBlueprintField('name', $event)"
+                    />
+                  </div>
+
+                  <div class="rc-filter-field">
+                    <label class="rc-field-label">Category</label>
+                    <div class="rc-dropdown-container" (click)="$event.stopPropagation()">
+                      <button
+                        type="button"
+                        class="rc-dropdown-trigger"
+                        [class.rc-dropdown-trigger--open]="openDropdownKey() === 'studio:category'"
+                        (click)="toggleDropdown('studio:category', $event)"
+                      >
+                        <span class="rc-dropdown-trigger__label">{{ blueprintForm().category }}</span>
+                        <i
+                          class="pi pi-chevron-down rc-dropdown-trigger__chevron"
+                          [class.rc-dropdown-trigger__chevron--up]="openDropdownKey() === 'studio:category'"
+                        ></i>
+                      </button>
+
+                      @if (openDropdownKey() === 'studio:category') {
+                        <div class="rc-dropdown-menu" (click)="$event.stopPropagation()">
+                          <div class="rc-dropdown-list">
+                            @for (cat of studioCategoryOptions; track cat) {
+                              <button
+                                type="button"
+                                class="rc-dropdown-item"
+                                [class.rc-dropdown-item--selected]="blueprintForm().category === cat"
+                                (click)="selectStudioCategory(cat)"
+                              >
+                                <span class="rc-dropdown-item__name">{{ cat }}</span>
+                                <span class="rc-dropdown-item__right">
+                                  @if (blueprintForm().category === cat) {
+                                    <i class="pi pi-check rc-dropdown-check"></i>
+                                  }
+                                </span>
+                              </button>
+                            }
+                          </div>
+                        </div>
+                      }
+                    </div>
+                  </div>
+
+                  <div class="rc-filter-field">
+                    <label class="rc-field-label">SailPoint V1 API Endpoint</label>
+                    <input
+                      type="text"
+                      class="rc-input"
+                      [ngModel]="blueprintForm().endpoint"
+                      (ngModelChange)="updateBlueprintField('endpoint', $event)"
+                      placeholder="/roles/v1?limit=250"
+                    />
+                  </div>
+
+                  <div class="rc-filter-field full-span">
+                    <label class="rc-field-label">Description</label>
+                    <input
+                      type="text"
+                      class="rc-input"
+                      [ngModel]="blueprintForm().description"
+                      (ngModelChange)="updateBlueprintField('description', $event)"
+                    />
+                  </div>
+
+                  <div class="rc-filter-field full-span">
+                    <label class="rc-field-label">Columns Mapping (<code>jsonPath:Column Label</code> comma-separated)</label>
+                    <textarea
+                      rows="3"
+                      class="rc-input rc-textarea"
+                      [ngModel]="blueprintForm().columnsCsv"
+                      (ngModelChange)="updateBlueprintField('columnsCsv', $event)"
+                    ></textarea>
+                  </div>
+                </div>
+
+                <div class="rc-generator-actions">
+                  <button
+                    type="button"
+                    class="rc-btn rc-btn-secondary"
+                    (click)="downloadGeneratedReportFile()"
+                  >
+                    <i class="pi pi-download"></i>
+                    <span>Download {{ blueprintForm().id }}.report.ts</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    class="rc-btn rc-btn-primary"
+                    (click)="registerBlueprintLive()"
+                  >
+                    <i class="pi pi-bolt"></i>
+                    <span>Register &amp; Test Live in Report Center</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="rc-generator-code-card">
+                <div class="rc-panel-header">
+                  <div class="rc-panel-title">
+                    <i class="pi pi-code"></i>
+                    <h3>Generated <code>src/app/reports/{{ blueprintForm().id }}.report.ts</code></h3>
+                  </div>
+                  <button
+                    type="button"
+                    class="rc-btn rc-btn-ghost mini"
+                    (click)="copyText(generatedReportCode(), 'Copied .report.ts source code!')"
+                  >
+                    <i class="pi pi-copy"></i> Copy Code
+                  </button>
+                </div>
+                <pre class="rc-code-viewer">{{ generatedReportCode() }}</pre>
+              </div>
+            </div>
+          }
+
+          <!-- STUDIO TAB 3: STARTER TEMPLATE (_template.report.ts) -->
+          @if (studioTab() === 'template') {
+            <div class="rc-template-card">
+              <div class="rc-panel-header">
+                <div class="rc-panel-title">
+                  <i class="pi pi-file-code"></i>
+                  <h3><code>src/app/reports/_template.report.ts</code></h3>
+                </div>
+                <button
+                  type="button"
+                  class="rc-btn rc-btn-secondary"
+                  (click)="copyText(templateSourceCode(), 'Copied _template.report.ts to clipboard!')"
+                >
+                  <i class="pi pi-copy"></i>
+                  <span>Copy Starter Template</span>
+                </button>
+              </div>
+              <pre class="rc-code-viewer tall">{{ templateSourceCode() }}</pre>
+            </div>
+          }
+        </div>
+      }
+    </main>
+  </div>
+
+  <!-- ====================================================================== -->
+  <!-- MODAL 1: ROW JSON INSPECTOR                                            -->
+  <!-- ====================================================================== -->
+  @if (inspectedRowJson() !== null) {
+    <div class="rc-modal-backdrop" (click)="inspectedRowJson.set(null)">
+      <div class="rc-modal" (click)="$event.stopPropagation()">
+        <div class="rc-modal-header">
+          <div class="rc-modal-title">
+            <i class="pi pi-code"></i>
+            <h3>Record Inspector: {{ inspectedRowTitle() }}</h3>
+          </div>
+          <div class="rc-modal-actions">
+            <button
+              type="button"
+              class="rc-btn rc-btn-secondary mini"
+              (click)="copyText(inspectedRowJson() || '', 'Copied record JSON!')"
+            >
+              <i class="pi pi-copy"></i> Copy JSON
+            </button>
+            <button type="button" class="rc-icon-btn" (click)="inspectedRowJson.set(null)">
+              <i class="pi pi-times"></i>
+            </button>
+          </div>
+        </div>
+        <pre class="rc-code-viewer modal-body">{{ inspectedRowJson() }}</pre>
+      </div>
+    </div>
+  }
+
+  <!-- ====================================================================== -->
+  <!-- MODAL 2: REPORT SOURCE CODE (.report.ts) INSPECTOR                     -->
+  <!-- ====================================================================== -->
+  @if (showSourceModal() && activeReport(); as rep) {
+    <div class="rc-modal-backdrop" (click)="showSourceModal.set(false)">
+      <div class="rc-modal wide" (click)="$event.stopPropagation()">
+        <div class="rc-modal-header">
+          <div class="rc-modal-title">
+            <i class="pi pi-file-code"></i>
+            <h3>Module Source: <code>src/app/reports/{{ rep.fileName || (rep.id + '.report.ts') }}</code></h3>
+          </div>
+          <div class="rc-modal-actions">
+            <button
+              type="button"
+              class="rc-btn rc-btn-secondary mini"
+              (click)="copyText(rep.sourceCodePreview || '', 'Copied report module source!')"
+            >
+              <i class="pi pi-copy"></i> Copy .report.ts
+            </button>
+            <button type="button" class="rc-icon-btn" (click)="showSourceModal.set(false)">
+              <i class="pi pi-times"></i>
+            </button>
+          </div>
+        </div>
+        <pre class="rc-code-viewer modal-body">{{ rep.sourceCodePreview }}</pre>
+      </div>
+    </div>
+  }
+</div>
