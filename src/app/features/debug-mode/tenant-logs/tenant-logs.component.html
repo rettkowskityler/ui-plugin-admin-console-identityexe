@@ -2647,7 +2647,9 @@
 
   <ng-template #footer>
     <div class="dialog-footer-actions">
-      <p-button label="Close" severity="secondary" [outlined]="true" (onClick)="inspectedJsonBody.set(null)" />
+      <button type="button" class="secondary-action-btn" (click)="inspectedJsonBody.set(null)">
+        Close
+      </button>
     </div>
   </ng-template>
 </p-dialog>
@@ -2693,7 +2695,9 @@
 
   <ng-template #footer>
     <div class="dialog-footer-actions">
-      <p-button label="Close" severity="secondary" [outlined]="true" (onClick)="tracingEntry.set(null)" />
+      <button type="button" class="secondary-action-btn" (click)="tracingEntry.set(null)">
+        Close
+      </button>
     </div>
   </ng-template>
 </p-dialog>

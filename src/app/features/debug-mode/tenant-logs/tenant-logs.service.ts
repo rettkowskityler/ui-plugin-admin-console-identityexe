@@ -660,11 +660,10 @@ export class TenantLogsService {
           }))
           .sort(
             (a, b) =>
-              b.executionCount - a.executionCount ||
-              b.failureCount - a.failureCount ||
+              Number(b.enabled) - Number(a.enabled) ||
+              parseTimestampToMs(b.modified) - parseTimestampToMs(a.modified) ||
               a.name.localeCompare(b.name)
           );
-        this.workflows.set(wfOptions);
       } else if (wfRes.status === 'rejected') {
         errors.push(this.formatApiError(wfRes.reason) || 'Failed to read workflows');
       }
@@ -681,27 +680,58 @@ export class TenantLogsService {
         );
       }
 
-      // Only query executions for selected workflow OR workflows that have executions/failures (max 20, concurrency 5)
+      // `/workflows/v1` list responses return executionCount=0 even when executions exist,
+      // so query the top 20 enabled / recently modified workflows concurrently in batches of 5.
       const targets = selectedWorkflowId
         ? wfOptions.filter((w) => w.id === selectedWorkflowId)
-        : wfOptions.filter((w) => w.executionCount > 0 || w.failureCount > 0).slice(0, 20);
+        : wfOptions.slice(0, 20);
+
+      const execCountsByWf = new Map<string, { total: number; failed: number }>();
 
       for (let i = 0; i < targets.length; i += 5) {
         const chunk = targets.slice(i, i + 5);
         const execResults = await Promise.allSettled(
           chunk.map((wf) =>
             this.plugin
-              .get<any[]>(`/workflows/v1/${encodeURIComponent(wf.id)}/executions?limit=25`)
+              .get<any[]>(`/workflows/v1/${encodeURIComponent(wf.id)}/executions?limit=15`)
               .then((list) => ({ wf, list }))
           )
         );
         for (const res of execResults) {
           if (res.status === 'fulfilled' && Array.isArray(res.value.list)) {
+            let total = 0;
+            let failed = 0;
             for (const exec of res.value.list) {
-              entries.push(mapWorkflowExecutionEntry(exec, res.value.wf));
+              const mapped = mapWorkflowExecutionEntry(exec, res.value.wf);
+              entries.push(mapped);
+              total++;
+              if (mapped.level === 'ERROR') failed++;
             }
+            execCountsByWf.set(res.value.wf.id, { total, failed });
           }
         }
+      }
+
+      if (wfOptions.length > 0) {
+        wfOptions = wfOptions
+          .map((wf) => {
+            const counts = execCountsByWf.get(wf.id);
+            if (!counts) return wf;
+            return {
+              ...wf,
+              executionCount: Math.max(wf.executionCount, counts.total),
+              failureCount: Math.max(wf.failureCount, counts.failed),
+            };
+          })
+          .sort(
+            (a, b) =>
+              b.executionCount - a.executionCount ||
+              b.failureCount - a.failureCount ||
+              Number(b.enabled) - Number(a.enabled) ||
+              parseTimestampToMs(b.modified) - parseTimestampToMs(a.modified) ||
+              a.name.localeCompare(b.name)
+          );
+        this.workflows.set(wfOptions);
       }
 
       entries.sort((a, b) => b.timestampMs - a.timestampMs);
