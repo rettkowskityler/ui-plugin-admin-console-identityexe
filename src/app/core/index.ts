@@ -10,6 +10,7 @@ export {
 } from './api-log.service';
 export { ThemeService, type AppTheme } from './theme.service';
 export { default as spdsPrimePreset, SPDS_DARK_MODE_SELECTOR, SPDS_THEME_PREFIX } from './spds-prime-theme';
+export * from './report-contract.models';
 
 export type {
   PageContext,

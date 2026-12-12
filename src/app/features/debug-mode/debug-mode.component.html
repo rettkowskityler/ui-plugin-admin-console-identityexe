@@ -67,6 +67,49 @@
             <span class="activity-badge">{{ attrSyncService.rows().length }}</span>
           }
         </button>
+        <button
+          type="button"
+          class="activity-icon-btn activity-icon-btn--role-refresher"
+          [class.activity-icon-btn--active]="activeView() === 'role-refresher'"
+          (click)="setActiveView('role-refresher')"
+          pTooltip="Role Refresher"
+          tooltipPosition="right"
+        >
+          <i class="pi pi-users" [class.pi-spin]="roleRefresherService.progress().running"></i>
+          @if (roleRefresherService.summary().loseCount > 0) {
+            <span class="activity-badge activity-badge--error">{{ roleRefresherService.summary().impactedCount }}</span>
+          } @else if (roleRefresherService.summary().impactedCount > 0) {
+            <span class="activity-badge">{{ roleRefresherService.summary().impactedCount }}</span>
+          }
+        </button>
+        <button
+          type="button"
+          class="activity-icon-btn activity-icon-btn--report-center"
+          [class.activity-icon-btn--active]="activeView() === 'report-center'"
+          (click)="setActiveView('report-center')"
+          pTooltip="Report Center"
+          tooltipPosition="right"
+        >
+          <i class="pi pi-chart-bar"></i>
+        </button>
+        <button
+          type="button"
+          class="activity-icon-btn activity-icon-btn--tenant-logs"
+          [class.activity-icon-btn--active]="activeView() === 'tenant-logs'"
+          (click)="setActiveView('tenant-logs')"
+          pTooltip="Tenant Logs"
+          tooltipPosition="right"
+        >
+          <i
+            class="pi"
+            [class.pi-list]="!(tenantLogsService.saasLoading() || tenantLogsService.loadingMeta())"
+            [class.pi-spinner]="tenantLogsService.saasLoading() || tenantLogsService.loadingMeta()"
+            [class.pi-spin]="tenantLogsService.saasLoading() || tenantLogsService.loadingMeta()"
+          ></i>
+          @if (tenantLogsService.totalErrorCount() > 0) {
+            <span class="activity-badge activity-badge--error">{{ tenantLogsService.totalErrorCount() }}</span>
+          }
+        </button>
       </div>
     </aside>
 
@@ -83,6 +126,33 @@
       [style.display]="activeView() === 'attr-sync' ? 'flex' : 'none'"
     >
       <app-attribute-sync-checker (backToExplorer)="setActiveView('explorer')" />
+    </div>
+
+    <!-- Persistent Role Refresher Page -->
+    <div
+      class="view-panel view-panel--role-refresher"
+      [style.display]="activeView() === 'role-refresher' ? 'flex' : 'none'"
+    >
+      <app-role-refresher (backToExplorer)="setActiveView('explorer')" />
+    </div>
+
+    <!-- Persistent Report Center Page -->
+    <div
+      class="view-panel view-panel--report-center"
+      [style.display]="activeView() === 'report-center' ? 'flex' : 'none'"
+    >
+      <app-report-center
+        (backToExplorer)="setActiveView('explorer')"
+        (openApiLogs)="setActiveView('logs')"
+      />
+    </div>
+
+    <!-- Persistent Tenant Logs Page -->
+    <div
+      class="view-panel view-panel--tenant-logs"
+      [style.display]="activeView() === 'tenant-logs' ? 'flex' : 'none'"
+    >
+      <app-tenant-logs (backToExplorer)="setActiveView('explorer')" />
     </div>
 
     <!-- Object Explorer & Main Workspace View -->

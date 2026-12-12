@@ -266,7 +266,11 @@ export class SailpointPluginService {
           path.includes('/machine-identities') ||
           path.includes('/search-attribute-config') ||
           path.includes('/attribute-sync-config') ||
-          path.includes('/synchronize-attributes')
+          path.includes('/synchronize-attributes') ||
+          path.includes('/identities/v1/process') ||
+          path.includes('/identity-attributes') ||
+          path.includes('/platform-logs') ||
+          path.includes('/platform-connectors')
         ) {
           headers['X-SailPoint-Experimental'] = 'true';
         }
@@ -341,11 +345,28 @@ export class SailpointPluginService {
       if (response.status === 204) {
         bodyData = undefined as unknown as T;
       } else {
-        const contentType = response.headers.get('content-type');
-        if (contentType && contentType.includes('application/json')) {
+        const contentType = response.headers.get('content-type') || '';
+        const requestedAccept = (sentHeaders['Accept'] || '').toLowerCase();
+        if (
+          contentType.includes('application/json') &&
+          !requestedAccept.includes('application/csv') &&
+          !requestedAccept.includes('text/csv')
+        ) {
           bodyData = (await response.json()) as T;
         } else {
-          bodyData = (await response.text()) as unknown as T;
+          const rawText = await response.text();
+          if (
+            !requestedAccept.includes('csv') &&
+            (rawText.trim().startsWith('{') || rawText.trim().startsWith('['))
+          ) {
+            try {
+              bodyData = JSON.parse(rawText) as T;
+            } catch {
+              bodyData = rawText as unknown as T;
+            }
+          } else {
+            bodyData = rawText as unknown as T;
+          }
         }
       }
 
@@ -359,7 +380,7 @@ export class SailpointPluginService {
         requestHeaders: sentHeaders,
         requestBody: data,
         responseHeaders: respHeadersRecord,
-        responseBody: bodyData,
+        responseBody: typeof bodyData === 'string' && bodyData.length > 2000 ? `${bodyData.slice(0, 2000)}... [truncated]` : bodyData,
         curl: buildCurlCommand(method, url, sentHeaders, data),
       });
 
@@ -399,6 +420,12 @@ export class SailpointPluginService {
 
   get<T>(path: string, options?: RequestOptions): Promise<T> {
     return this.request<T>('GET', path, undefined, options);
+  }
+
+  getText(path: string, accept = 'application/csv, text/csv, text/plain'): Promise<string> {
+    return this.request<string>('GET', path, undefined, {
+      headers: { Accept: accept },
+    });
   }
 
   getWithResponse<T>(path: string, options?: RequestOptions): Promise<{ data: T; headers: Headers; totalCount?: number }> {

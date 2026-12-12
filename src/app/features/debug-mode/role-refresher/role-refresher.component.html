@@ -1,0 +1,860 @@
+<div class="role-refresher-container">
+  <!-- Top Header -->
+  <header class="refresher-header">
+    <div class="refresher-header__left">
+      <button
+        type="button"
+        class="header-action-btn header-action-btn--back"
+        (click)="backToExplorer.emit()"
+        pTooltip="Return to Object Browser"
+        tooltipPosition="bottom"
+      >
+        <i class="pi pi-arrow-left"></i>
+        <span>Object Browser</span>
+      </button>
+
+      <div class="refresher-header__title-block">
+        <h1 class="refresher-header__title">
+          <i class="pi pi-users header-title-icon" [class.pi-spin]="refresherService.progress().running"></i>
+          Role Refresher
+        </h1>
+        @if (refresherService.evaluatedRole(); as activeRole) {
+          <span class="role-pill">
+            <i class="pi pi-shield"></i>
+            {{ activeRole.name }}
+          </span>
+        }
+      </div>
+    </div>
+
+    @if (refresherService.evaluatedIdentities().length > 0) {
+      <div class="refresher-header__metrics">
+        <div class="metric-pill metric-pill--success">
+          <span class="metric-label">+ Gain</span>
+          <span class="metric-value font-mono">{{ refresherService.summary().gainCount }}</span>
+        </div>
+        <div class="metric-pill" [class.metric-pill--danger]="refresherService.summary().loseCount > 0">
+          <span class="metric-label">- Lose</span>
+          <span class="metric-value font-mono">{{ refresherService.summary().loseCount }}</span>
+        </div>
+        <div class="metric-pill">
+          <span class="metric-label">= Retained</span>
+          <span class="metric-value font-mono">{{ refresherService.summary().retainedCount }}</span>
+        </div>
+        <div class="metric-pill metric-pill--accent">
+          <span class="metric-label">Net</span>
+          <span class="metric-value font-mono">
+            {{
+              refresherService.summary().netChange > 0
+                ? '+' + refresherService.summary().netChange
+                : refresherService.summary().netChange
+            }}
+          </span>
+        </div>
+      </div>
+    }
+
+    <div class="refresher-header__actions">
+      <button
+        type="button"
+        class="header-action-btn"
+        (click)="exportCsv(true)"
+        [disabled]="filteredIdentities().length === 0"
+        pTooltip="Download currently filtered rows as CSV"
+        tooltipPosition="bottom"
+      >
+        <i class="pi pi-filter"></i>
+        <span>Export Filtered CSV</span>
+      </button>
+      <button
+        type="button"
+        class="header-action-btn"
+        (click)="exportCsv(false)"
+        [disabled]="refresherService.evaluatedIdentities().length === 0"
+        pTooltip="Download all evaluated identities for this role as CSV"
+        tooltipPosition="bottom"
+      >
+        <i class="pi pi-download"></i>
+        <span>Export All CSV</span>
+      </button>
+      <button
+        type="button"
+        class="header-action-btn"
+        (click)="exportJson()"
+        [disabled]="filteredIdentities().length === 0"
+        pTooltip="Download evaluation summary and filtered rows as JSON"
+        tooltipPosition="bottom"
+      >
+        <i class="pi pi-file"></i>
+        <span>JSON</span>
+      </button>
+    </div>
+  </header>
+
+  <div class="refresher-scroll-body">
+    <!-- Role Selection & Simulation Controls -->
+    <section class="control-card">
+      <div class="control-row">
+        <div class="control-group control-group--role">
+          <label class="control-label">Target Role</label>
+          <div class="role-picker-row">
+            <div class="role-dropdown-container" #roleDropdown>
+              <button
+                type="button"
+                class="role-trigger"
+                [class.role-trigger--open]="roleDropdownOpen()"
+                [disabled]="refresherService.loadingRoles() || refresherService.progress().running"
+                (click)="toggleRoleDropdown()"
+              >
+                <span class="role-trigger__left">
+                  <i class="pi pi-shield role-trigger__icon"></i>
+                  @if (refresherService.loadingRoles()) {
+                    <span class="role-trigger__placeholder">
+                      <i class="pi pi-spin pi-spinner"></i> Loading roles...
+                    </span>
+                  } @else if (selectedRole(); as role) {
+                    <span class="role-trigger__name">{{ role.name }}</span>
+                    <span
+                      class="role-state-badge"
+                      [class.role-state-badge--on]="role.enabled"
+                      [class.role-state-badge--off]="!role.enabled"
+                    >
+                      {{ role.enabled ? 'Enabled' : 'Disabled' }}
+                    </span>
+                  } @else {
+                    <span class="role-trigger__placeholder">-- Select a Role to Simulate --</span>
+                  }
+                </span>
+                <i
+                  class="pi pi-chevron-down role-trigger__chevron"
+                  [class.role-trigger__chevron--up]="roleDropdownOpen()"
+                ></i>
+              </button>
+
+              @if (roleDropdownOpen()) {
+                <div class="role-dropdown-menu" (click)="$event.stopPropagation()">
+                  <div class="role-dropdown-search">
+                    <i class="pi pi-search"></i>
+                    <input
+                      #roleSearchInput
+                      type="text"
+                      class="role-dropdown-input"
+                      [placeholder]="'Search ' + refresherService.roles().length + ' roles by name, owner, or ID...'"
+                      [ngModel]="roleSearch()"
+                      (ngModelChange)="roleSearch.set($event)"
+                    />
+                    @if (roleSearch()) {
+                      <button
+                        type="button"
+                        class="role-search-clear"
+                        (click)="roleSearch.set(''); roleSearchInputEl?.nativeElement?.focus()"
+                        title="Clear search"
+                      >
+                        <i class="pi pi-times"></i>
+                      </button>
+                    }
+                  </div>
+
+                  <div class="role-dropdown-list">
+                    @for (role of filteredRoles(); track role.id) {
+                      <button
+                        type="button"
+                        class="role-dropdown-item"
+                        [class.role-dropdown-item--selected]="role.id === refresherService.selectedRoleId()"
+                        (click)="selectRole(role)"
+                      >
+                        <div class="role-dropdown-item__main">
+                          <span class="role-dropdown-item__name" [title]="role.name">{{ role.name }}</span>
+                          @if (role.description) {
+                            <span class="role-dropdown-item__desc" [title]="role.description">{{ role.description }}</span>
+                          }
+                        </div>
+                        <span class="role-dropdown-item__right">
+                          <span
+                            class="role-state-badge"
+                            [class.role-state-badge--on]="role.enabled"
+                            [class.role-state-badge--off]="!role.enabled"
+                          >
+                            {{ role.enabled ? 'Enabled' : 'Disabled' }}
+                          </span>
+                          @if (role.id === refresherService.selectedRoleId()) {
+                            <i class="pi pi-check role-check-icon"></i>
+                          }
+                        </span>
+                      </button>
+                    } @empty {
+                      <div class="role-dropdown-empty">
+                        <i class="pi pi-info-circle"></i> No roles match "{{ roleSearch() }}"
+                      </div>
+                    }
+                  </div>
+
+                  <div class="role-dropdown-footer">
+                    Showing {{ filteredRoles().length }} of {{ refresherService.roles().length }} roles
+                  </div>
+                </div>
+              }
+            </div>
+
+            <button
+              type="button"
+              class="icon-btn"
+              (click)="refreshRoles()"
+              [disabled]="refresherService.loadingRoles() || refresherService.progress().running"
+              pTooltip="Reload roles and sources from tenant"
+              tooltipPosition="top"
+            >
+              <i class="pi pi-refresh" [class.pi-spin]="refresherService.loadingRoles()"></i>
+            </button>
+          </div>
+
+          @if (refresherService.rolesError(); as rErr) {
+            <div class="inline-alert inline-alert--error">
+              <i class="pi pi-exclamation-triangle"></i>
+              <span>{{ rErr }}</span>
+            </div>
+          }
+        </div>
+
+        <div class="control-group control-group--concurrency">
+          <label class="control-label">Concurrency: {{ concurrency() }}</label>
+          <input
+            type="range"
+            class="ctrl-range"
+            min="1"
+            max="12"
+            [ngModel]="concurrency()"
+            (ngModelChange)="concurrency.set($event)"
+            [disabled]="refresherService.progress().running"
+          />
+        </div>
+
+        <div class="control-group control-group--actions">
+          @if (refresherService.progress().running) {
+            <button type="button" class="danger-run-btn" (click)="cancelEvaluation()">
+              <i class="pi pi-stop-circle"></i>
+              <span>Cancel</span>
+            </button>
+          } @else {
+            <button
+              type="button"
+              class="primary-run-btn"
+              (click)="evaluateCurrentRole()"
+              [disabled]="!refresherService.selectedRoleId()"
+            >
+              <i class="pi pi-play"></i>
+              <span>Re-evaluate Role</span>
+            </button>
+          }
+        </div>
+      </div>
+
+      <!-- Active Role Metadata & Criteria Strip -->
+      @if (selectedRole(); as role) {
+        <div class="role-preview-strip">
+          <div class="role-meta-row">
+            <span class="meta-item">
+              <span class="meta-label">Status:</span>
+              <span
+                class="role-state-badge"
+                [class.role-state-badge--on]="role.enabled"
+                [class.role-state-badge--off]="!role.enabled"
+              >
+                {{ role.enabled ? 'Enabled' : 'Disabled' }}
+              </span>
+            </span>
+            <span class="meta-item">
+              <span class="meta-label">Membership:</span>
+              <span class="meta-badge">{{ role.membershipType }}</span>
+            </span>
+            @if (role.owner?.name) {
+              <span class="meta-item">
+                <span class="meta-label">Owner:</span>
+                <strong>{{ role.owner!.name }}</strong>
+              </span>
+            }
+            <span class="meta-item">
+              <span class="meta-label">Access Profiles:</span>
+              <strong>{{ role.accessProfilesCount }}</strong>
+            </span>
+            <span class="meta-item">
+              <span class="meta-label">Entitlements:</span>
+              <strong>{{ role.entitlementsCount }}</strong>
+            </span>
+            <span class="meta-item">
+              <span class="meta-label">ID:</span>
+              <code class="meta-code font-mono">{{ role.id }}</code>
+            </span>
+          </div>
+
+          <div class="criteria-strip">
+            <span class="criteria-strip__tag">Criteria</span>
+            <code class="criteria-strip__expr font-mono">{{ criteriaSummary() }}</code>
+          </div>
+          @if (role.description) {
+            <div class="role-description">{{ role.description }}</div>
+          }
+        </div>
+      }
+
+      <!-- Live Evaluation Progress -->
+      @if (refresherService.progress(); as prog) {
+        @if (prog.running || prog.phase === 'cancelled' || prog.phase === 'error') {
+          <div
+            class="progress-panel"
+            [class.progress-panel--error]="prog.phase === 'error'"
+            [class.progress-panel--cancelled]="prog.phase === 'cancelled'"
+          >
+            <div class="progress-meta">
+              <span class="progress-msg">
+                @if (prog.running) {
+                  <i class="pi pi-spin pi-spinner"></i>
+                } @else if (prog.phase === 'error') {
+                  <i class="pi pi-times-circle"></i>
+                } @else if (prog.phase === 'cancelled') {
+                  <i class="pi pi-ban"></i>
+                }
+                {{ prog.message }}
+              </span>
+              <span class="progress-counters font-mono">
+                @if (prog.retries429 > 0) {
+                  <span class="badge-429">{{ prog.retries429 }} x 429 backoff</span>
+                }
+                @if (prog.elapsedMs > 0) {
+                  <span>{{ (prog.elapsedMs / 1000).toFixed(1) }}s</span>
+                }
+              </span>
+            </div>
+            @if (prog.running) {
+              <div class="progress-track">
+                <div class="progress-fill" [style.width.%]="progressPercent()"></div>
+              </div>
+            }
+          </div>
+        }
+      }
+
+      <!-- Warnings & Dispatch Alerts -->
+      @if (refresherService.resolverWarnings().length > 0) {
+        <div class="inline-alert inline-alert--warn inline-alert--between">
+          <span class="inline-alert__lead">
+            <i class="pi pi-exclamation-triangle"></i>
+            <span>
+              {{ refresherService.resolverWarnings().length }} criteria resolver note(s) during evaluation
+            </span>
+          </span>
+          <button
+            type="button"
+            class="mini-clear-btn"
+            (click)="warningsExpanded.set(!warningsExpanded())"
+          >
+            {{ warningsExpanded() ? 'Hide Details' : 'View Details' }}
+          </button>
+        </div>
+        @if (warningsExpanded()) {
+          <ul class="warning-list font-mono">
+            @for (w of refresherService.resolverWarnings(); track $index) {
+              <li>{{ w }}</li>
+            }
+          </ul>
+        }
+      }
+
+      @if (refresherService.error(); as err) {
+        <div class="inline-alert inline-alert--error inline-alert--between">
+          <span class="inline-alert__lead">
+            <i class="pi pi-times-circle"></i>
+            <span>{{ err }}</span>
+          </span>
+          <button type="button" class="mini-clear-btn" (click)="refresherService.error.set('')">
+            Dismiss
+          </button>
+        </div>
+      }
+
+      @if (refresherService.lastProcessResult(); as res) {
+        <div class="inline-alert inline-alert--success inline-alert--between">
+          <span class="inline-alert__lead">
+            <i class="pi pi-check-circle"></i>
+            <span>
+              <strong>Targeted Identity Processing Dispatched</strong> for
+              <strong>{{ res.count }}</strong> identity/identities across {{ res.batches }} batch(es) at
+              {{ res.timestamp }} &middot; Job ID(s):
+              <code class="font-mono">{{ res.taskIds.join(', ') }}</code>
+            </span>
+          </span>
+          <button type="button" class="mini-clear-btn" (click)="refresherService.lastProcessResult.set(null)">
+            Dismiss
+          </button>
+        </div>
+      }
+    </section>
+
+    <!-- Post-Evaluation Results -->
+    @if (selectedRole() && (refresherService.evaluatedIdentities().length > 0 || refresherService.progress().phase === 'complete')) {
+      <!-- Clickable KPI Summary Cards -->
+      <section class="kpi-grid">
+        <button
+          type="button"
+          class="kpi-card kpi-card--success"
+          [class.kpi-card--active]="activeFilter() === 'GAIN'"
+          (click)="setFilter('GAIN')"
+        >
+          <div class="kpi-header">
+            <span class="kpi-label">Will Gain Role</span>
+            <span class="kpi-badge kpi-badge--gain">+ Add</span>
+          </div>
+          <div class="kpi-value font-mono">{{ refresherService.summary().gainCount | number }}</div>
+          <div class="kpi-sub">Match criteria, not yet assigned</div>
+        </button>
+
+        <button
+          type="button"
+          class="kpi-card kpi-card--danger"
+          [class.kpi-card--alert]="refresherService.summary().loseCount > 0"
+          [class.kpi-card--active]="activeFilter() === 'LOSE'"
+          (click)="setFilter('LOSE')"
+        >
+          <div class="kpi-header">
+            <span class="kpi-label">Will Lose Role</span>
+            <span class="kpi-badge kpi-badge--lose">- Revoke</span>
+          </div>
+          <div class="kpi-value font-mono">{{ refresherService.summary().loseCount | number }}</div>
+          <div class="kpi-sub">
+            @if (refresherService.summary().loseCount > 0) {
+              <span class="risk-text"><i class="pi pi-exclamation-triangle"></i> Deprovisioning risk</span>
+            } @else {
+              Zero deprovisioning detected
+            }
+          </div>
+        </button>
+
+        <button
+          type="button"
+          class="kpi-card kpi-card--blue"
+          [class.kpi-card--active]="activeFilter() === 'RETAINED'"
+          (click)="setFilter('RETAINED')"
+        >
+          <div class="kpi-header">
+            <span class="kpi-label">Retained Members</span>
+            <span class="kpi-badge kpi-badge--retained">= Active</span>
+          </div>
+          <div class="kpi-value font-mono">{{ refresherService.summary().retainedCount | number }}</div>
+          <div class="kpi-sub">Assigned &amp; still match criteria</div>
+        </button>
+
+        <button
+          type="button"
+          class="kpi-card kpi-card--accent"
+          [class.kpi-card--active]="activeFilter() === 'ALL_IMPACTED'"
+          (click)="setFilter('ALL_IMPACTED')"
+        >
+          <div class="kpi-header">
+            <span class="kpi-label">Net Role Delta</span>
+            <span class="kpi-badge kpi-badge--accent">Net</span>
+          </div>
+          <div class="kpi-value font-mono">
+            {{
+              refresherService.summary().netChange > 0
+                ? '+' + refresherService.summary().netChange
+                : refresherService.summary().netChange
+            }}
+          </div>
+          <div class="kpi-sub">
+            {{ refresherService.summary().impactedCount | number }} total impacted identities
+          </div>
+        </button>
+      </section>
+
+      <!-- Targeted Refresh Action Bar -->
+      <section class="action-bar-card">
+        <div class="action-bar-card__info">
+          <div class="action-bar-icon">
+            <i class="pi pi-bolt"></i>
+          </div>
+          <div>
+            <div class="action-bar-title">Targeted Identity Refresh</div>
+            <div class="action-bar-desc">
+              Execute scoped identity processing via
+              <code class="font-mono">POST /identities/v1/process</code> for selected identities without running a tenant-wide Apply Changes.
+            </div>
+          </div>
+        </div>
+
+        <div class="action-bar-card__buttons">
+          <button
+            type="button"
+            class="secondary-action-btn"
+            (click)="openConfirmDispatch('ALL_IMPACTED')"
+            [disabled]="refresherService.isProcessing() || refresherService.progress().running || refresherService.summary().impactedCount === 0"
+          >
+            <i class="pi pi-refresh"></i>
+            <span>Refresh All Impacted ({{ refresherService.summary().impactedCount }})</span>
+          </button>
+
+          <button
+            type="button"
+            class="primary-run-btn"
+            (click)="openConfirmDispatch('SELECTED')"
+            [disabled]="refresherService.isProcessing() || refresherService.progress().running || selectedCount() === 0"
+          >
+            <i class="pi" [class.pi-spin]="refresherService.isProcessing()" [class.pi-spinner]="refresherService.isProcessing()" [class.pi-play]="!refresherService.isProcessing()"></i>
+            <span>Apply &amp; Refresh Selected ({{ selectedCount() }})</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Filter Toolbar & Data Table -->
+      <section class="toolbar-card">
+        <div class="quick-pills">
+          <button
+            type="button"
+            class="pill-btn"
+            [class.pill-btn--active]="activeFilter() === 'ALL_IMPACTED'"
+            (click)="setFilter('ALL_IMPACTED')"
+          >
+            All Impacted ({{ refresherService.summary().impactedCount }})
+          </button>
+          <button
+            type="button"
+            class="pill-btn pill-btn--gain"
+            [class.pill-btn--active]="activeFilter() === 'GAIN'"
+            (click)="setFilter('GAIN')"
+          >
+            + Gaining ({{ refresherService.summary().gainCount }})
+          </button>
+          <button
+            type="button"
+            class="pill-btn pill-btn--lose"
+            [class.pill-btn--active]="activeFilter() === 'LOSE'"
+            (click)="setFilter('LOSE')"
+          >
+            - Losing ({{ refresherService.summary().loseCount }})
+          </button>
+          <button
+            type="button"
+            class="pill-btn"
+            [class.pill-btn--active]="activeFilter() === 'RETAINED'"
+            (click)="setFilter('RETAINED')"
+          >
+            Retained ({{ refresherService.summary().retainedCount }})
+          </button>
+          <button
+            type="button"
+            class="pill-btn"
+            [class.pill-btn--active]="activeFilter() === 'ALL'"
+            (click)="setFilter('ALL')"
+          >
+            All ({{ refresherService.summary().totalEvaluated }})
+          </button>
+        </div>
+
+        <div class="filter-controls-row">
+          <div class="input-icon-wrap input-icon-wrap--search">
+            <i class="pi pi-search"></i>
+            <input
+              type="text"
+              class="ctrl-input"
+              placeholder="Search name, alias, email, department, source, reason..."
+              [ngModel]="searchQuery()"
+              (ngModelChange)="searchQuery.set($event)"
+            />
+          </div>
+
+          @if (hasActiveFilters()) {
+            <button type="button" class="mini-clear-btn" (click)="clearFilters()">
+              <i class="pi pi-filter-slash"></i>
+              Reset Filters
+            </button>
+          }
+        </div>
+      </section>
+
+      <!-- Identities Diff Table -->
+      <section class="table-card">
+        <div class="table-wrap">
+          <table class="diff-table">
+            <thead>
+              <tr>
+                <th class="col-check">
+                  <input
+                    type="checkbox"
+                    class="row-checkbox"
+                    [checked]="allFilteredSelected()"
+                    (change)="toggleSelectAllFiltered($any($event.target).checked)"
+                    title="Select / deselect all visible filtered rows"
+                  />
+                </th>
+                <th class="sortable" (click)="toggleSort('name')">
+                  Identity
+                  @if (sortField() === 'name') {
+                    <i class="pi" [class.pi-sort-amount-up]="sortDir() === 'asc'" [class.pi-sort-amount-down]="sortDir() === 'desc'"></i>
+                  }
+                </th>
+                <th class="sortable" (click)="toggleSort('email')">
+                  Email
+                  @if (sortField() === 'email') {
+                    <i class="pi" [class.pi-sort-amount-up]="sortDir() === 'asc'" [class.pi-sort-amount-down]="sortDir() === 'desc'"></i>
+                  }
+                </th>
+                <th class="sortable" (click)="toggleSort('department')">
+                  Department / Title
+                  @if (sortField() === 'department') {
+                    <i class="pi" [class.pi-sort-amount-up]="sortDir() === 'asc'" [class.pi-sort-amount-down]="sortDir() === 'desc'"></i>
+                  }
+                </th>
+                <th class="sortable" (click)="toggleSort('lifecycleState')">
+                  Lifecycle / State
+                  @if (sortField() === 'lifecycleState') {
+                    <i class="pi" [class.pi-sort-amount-up]="sortDir() === 'asc'" [class.pi-sort-amount-down]="sortDir() === 'desc'"></i>
+                  }
+                </th>
+                <th>Connected Sources</th>
+                <th class="sortable" (click)="toggleSort('changeType')">
+                  Simulated Impact
+                  @if (sortField() === 'changeType') {
+                    <i class="pi" [class.pi-sort-amount-up]="sortDir() === 'asc'" [class.pi-sort-amount-down]="sortDir() === 'desc'"></i>
+                  }
+                </th>
+                <th>Criteria Evaluation</th>
+                <th class="col-actions">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (item of pagedIdentities(); track item.id) {
+                <tr
+                  [class.row-gain]="item.changeType === 'GAIN'"
+                  [class.row-lose]="item.changeType === 'LOSE'"
+                >
+                  <td class="col-check">
+                    <input
+                      type="checkbox"
+                      class="row-checkbox"
+                      [checked]="item.selected"
+                      (change)="toggleRowSelection(item)"
+                    />
+                  </td>
+                  <td>
+                    <div class="identity-cell">
+                      <span class="avatar-circle">{{ initials(item.name) }}</span>
+                      <div class="identity-text">
+                        <span class="cell-name">{{ item.name }}</span>
+                        <span class="cell-sub font-mono">
+                          {{ item.alias || item.id }}
+                        </span>
+                      </div>
+                    </div>
+                  </td>
+                  <td>
+                    <span class="cell-email">{{ item.email || '-' }}</span>
+                  </td>
+                  <td>
+                    <div class="dept-cell">
+                      <span class="cell-name-sm">{{ item.department }}</span>
+                      <span class="cell-sub">{{ item.title }}</span>
+                    </div>
+                  </td>
+                  <td>
+                    <div class="cell-badges">
+                      <span class="mini-tag mini-tag--lcs">{{ item.lifecycleState }}</span>
+                      @if (item.identityState && item.identityState !== 'N/A' && item.identityState !== item.lifecycleState) {
+                        <span class="mini-tag">{{ item.identityState }}</span>
+                      }
+                    </div>
+                  </td>
+                  <td>
+                    <div class="sources-list">
+                      @for (src of item.sources.slice(0, 3); track src) {
+                        <span class="mini-tag">{{ src }}</span>
+                      }
+                      @if (item.sources.length > 3) {
+                        <span class="mini-tag mini-tag--more" [pTooltip]="item.sources.join(', ')" tooltipPosition="top">
+                          +{{ item.sources.length - 3 }}
+                        </span>
+                      }
+                      @if (item.sources.length === 0) {
+                        <span class="empty-val">-</span>
+                      }
+                    </div>
+                  </td>
+                  <td>
+                    @switch (item.changeType) {
+                      @case ('GAIN') {
+                        <span class="status-badge status-badge--gain">
+                          <i class="pi pi-plus-circle"></i> Will Gain Role
+                        </span>
+                      }
+                      @case ('LOSE') {
+                        <span class="status-badge status-badge--lose">
+                          <i class="pi pi-minus-circle"></i> Will Lose Role
+                        </span>
+                      }
+                      @default {
+                        <span class="status-badge status-badge--retained">
+                          <i class="pi pi-check-circle"></i> Retained
+                        </span>
+                      }
+                    }
+                  </td>
+                  <td>
+                    <div class="reasons-list">
+                      @for (r of item.reasons; track r) {
+                        <span class="reason-pill" [class.reason-pill--fail]="isReasonFail(r)">
+                          <strong>{{ isReasonFail(r) ? 'MISMATCH' : 'MATCH' }}</strong>
+                          <span>{{ formatReasonText(r) }}</span>
+                        </span>
+                      }
+                    </div>
+                  </td>
+                  <td class="col-actions">
+                    <button
+                      type="button"
+                      class="row-refresh-btn"
+                      (click)="openSingleConfirm(item)"
+                      [disabled]="refresherService.isProcessing()"
+                      pTooltip="Run targeted identity processing for this user"
+                      tooltipPosition="left"
+                    >
+                      <i class="pi pi-sync"></i>
+                      <span>Refresh</span>
+                    </button>
+                  </td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="9" class="empty-table-cell">
+                    @if (refresherService.evaluatedIdentities().length === 0) {
+                      No currently assigned or criteria-matching identities were found for this role.
+                    } @else {
+                      No identities match the active filter and search criteria.
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Pagination Bar -->
+        <div class="pagination-bar">
+          <div class="pagination-info">
+            Showing
+            <strong>
+              {{
+                filteredIdentities().length === 0
+                  ? 0
+                  : (Math.min(currentPage(), totalPages()) - 1) * pageSize() + 1
+              }}
+            </strong>
+            -
+            <strong>
+              {{ Math.min(Math.min(currentPage(), totalPages()) * pageSize(), filteredIdentities().length) }}
+            </strong>
+            of <strong>{{ filteredIdentities().length | number }}</strong> filtered identities
+          </div>
+
+          <div class="pagination-controls">
+            <select
+              class="ctrl-select ctrl-select--compact"
+              [ngModel]="pageSize()"
+              (ngModelChange)="pageSize.set(+$event)"
+            >
+              <option [ngValue]="25">25 / page</option>
+              <option [ngValue]="50">50 / page</option>
+              <option [ngValue]="100">100 / page</option>
+              <option [ngValue]="250">250 / page</option>
+            </select>
+            <button
+              type="button"
+              class="icon-btn"
+              (click)="prevPage()"
+              [disabled]="currentPage() <= 1"
+            >
+              <i class="pi pi-chevron-left"></i>
+            </button>
+            <span class="font-mono">Page {{ currentPage() }} / {{ totalPages() }}</span>
+            <button
+              type="button"
+              class="icon-btn"
+              (click)="nextPage()"
+              [disabled]="currentPage() >= totalPages()"
+            >
+              <i class="pi pi-chevron-right"></i>
+            </button>
+          </div>
+        </div>
+      </section>
+    } @else if (!refresherService.progress().running) {
+      <!-- Empty Welcome State -->
+      <section class="empty-welcome-card">
+        <i class="pi pi-users empty-welcome-icon"></i>
+        <h2>Role Refresher &amp; Membership Diff Simulator</h2>
+        <p>
+          Select a SailPoint ISC role above to evaluate its current assignment criteria (identity attributes,
+          entitlements, account attributes, or static identity lists) against currently assigned members — and
+          preview who will <strong>Gain</strong>, <strong>Lose</strong>, or remain <strong>Retained</strong>
+          before triggering targeted identity refreshes.
+        </p>
+      </section>
+    }
+  </div>
+</div>
+
+<!-- Confirmation Modal for Targeted Identity Processing -->
+<p-dialog
+  [header]="confirmDispatch()?.title || 'Confirm Identity Refresh'"
+  [visible]="!!confirmDispatch()"
+  (visibleChange)="!$event && closeConfirmDispatch()"
+  [modal]="true"
+  [closable]="!refresherService.isProcessing()"
+  [dismissableMask]="!refresherService.isProcessing()"
+  [appendTo]="'body'"
+  [style]="{ width: '34rem', maxWidth: '94vw' }"
+>
+  @if (confirmDispatch(); as ctx) {
+    <div class="confirm-dialog-body">
+      <p>
+        This will call <code class="font-mono">POST /identities/v1/process</code> for
+        <strong>{{ ctx.identityIds.length | number }}</strong> unique identity/identities
+        across <strong>{{ Math.ceil(ctx.identityIds.length / 250) }}</strong> API batch(es)
+        @if (selectedRole(); as role) {
+          for role <strong>{{ role.name }}</strong>
+        }.
+      </p>
+
+      <div class="confirm-breakdown">
+        <span class="status-badge status-badge--gain">+{{ ctx.gainCount }} Gain</span>
+        <span class="status-badge status-badge--lose">-{{ ctx.loseCount }} Lose</span>
+        <span class="status-badge status-badge--retained">={{ ctx.retainedCount }} Retained</span>
+      </div>
+
+      @if (ctx.loseCount > 0) {
+        <div class="inline-alert inline-alert--warn">
+          <i class="pi pi-exclamation-triangle"></i>
+          <span>
+            <strong>Deprovisioning Warning:</strong> {{ ctx.loseCount }} identity/identities in this batch no longer satisfy the role criteria and will have role access revoked during identity processing.
+          </span>
+        </div>
+      }
+    </div>
+  }
+
+  <ng-template #footer>
+    <div class="dialog-footer-actions">
+      <p-button
+        label="Cancel"
+        severity="secondary"
+        [outlined]="true"
+        [disabled]="refresherService.isProcessing()"
+        (onClick)="closeConfirmDispatch()"
+      />
+      <p-button
+        [label]="refresherService.isProcessing() ? 'Dispatching...' : 'Confirm & Dispatch'"
+        icon="pi pi-bolt"
+        [severity]="confirmDispatch()?.loseCount ? 'warn' : 'primary'"
+        [loading]="refresherService.isProcessing()"
+        (onClick)="executeConfirmDispatch()"
+      />
+    </div>
+  </ng-template>
+</p-dialog>

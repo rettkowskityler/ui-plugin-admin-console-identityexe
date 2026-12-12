@@ -1,0 +1,2699 @@
+<div class="tenant-logs-container">
+  <!-- Top Header -->
+  <header class="tl-header">
+    <div class="tl-header__left">
+      <button
+        type="button"
+        class="header-action-btn"
+        (click)="backToExplorer.emit()"
+        pTooltip="Return to Object Browser"
+        tooltipPosition="bottom"
+      >
+        <i class="pi pi-arrow-left"></i>
+        <span>Object Browser</span>
+      </button>
+
+      <h1 class="tl-header__title">
+        <i class="pi pi-list header-title-icon"></i>
+        Tenant Logs
+      </h1>
+
+      <span
+        class="tl-readonly-pill"
+        pTooltip="Zero write/modify APIs — strictly read-only"
+        tooltipPosition="bottom"
+      >
+        <i class="pi pi-lock"></i>
+        Read-Only
+      </span>
+    </div>
+
+    <div class="tl-header__actions">
+      <button
+        type="button"
+        class="header-action-btn"
+        (click)="refreshAllStreams()"
+        [disabled]="logsService.loadingMeta() || logsService.cloudLoading() || logsService.auditLoading() || logsService.saasLoading() || logsService.automationLoading()"
+        pTooltip="Reload all live streams (Search, SaaS, Cloud, Workflows, VA Health, and selected Identity)"
+        tooltipPosition="bottom"
+      >
+        <i
+          class="pi pi-refresh"
+          [class.pi-spin]="logsService.loadingMeta() || logsService.cloudLoading() || logsService.auditLoading() || logsService.saasLoading() || logsService.automationLoading()"
+        ></i>
+        <span>Refresh Streams</span>
+      </button>
+
+      <button
+        type="button"
+        class="header-action-btn"
+        (click)="exportCurrentCsv()"
+        [disabled]="!canExportCurrent()"
+      >
+        <i class="pi pi-download"></i>
+        <span>Export CSV</span>
+      </button>
+
+      <button
+        type="button"
+        class="header-action-btn"
+        (click)="exportCurrentJson()"
+        [disabled]="!canExportCurrent()"
+      >
+        <i class="pi pi-file"></i>
+        <span>JSON</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Dedicated Full-Width Log Stream Navigation Bar -->
+  <nav class="tl-stream-bar" aria-label="Tenant Log Streams">
+    <button
+      type="button"
+      class="tl-tab-btn"
+      [class.tl-tab-btn--active]="activeTab() === 'audit'"
+      (click)="switchTab('audit')"
+    >
+      <i class="pi pi-shield"></i>
+      <span>Search Events</span>
+      @if (logsService.auditEvents().length > 0) {
+        <span class="tl-tab-count font-mono">{{ logsService.auditEvents().length }}</span>
+      }
+    </button>
+
+    <button
+      type="button"
+      class="tl-tab-btn"
+      [class.tl-tab-btn--active]="activeTab() === 'saas'"
+      (click)="switchTab('saas')"
+    >
+      <i class="pi pi-cloud"></i>
+      <span>SaaS Connectivity</span>
+      @if (logsService.saasLogs().length > 0) {
+        <span class="tl-tab-count font-mono">{{ logsService.saasLogs().length }}</span>
+      }
+    </button>
+
+    <button
+      type="button"
+      class="tl-tab-btn"
+      [class.tl-tab-btn--active]="activeTab() === 'cloud'"
+      (click)="switchTab('cloud')"
+    >
+      <i class="pi pi-bolt"></i>
+      <span>Cloud Tasks &amp; Requests</span>
+      @if (logsService.cloudEntries().length > 0) {
+        <span class="tl-tab-count font-mono">{{ logsService.cloudEntries().length }}</span>
+      }
+    </button>
+
+    <button
+      type="button"
+      class="tl-tab-btn"
+      [class.tl-tab-btn--active]="activeTab() === 'automation'"
+      (click)="switchTab('automation')"
+    >
+      <i class="pi pi-share-alt"></i>
+      <span>Workflows &amp; Triggers</span>
+      @if (logsService.automationEntries().length > 0) {
+        <span class="tl-tab-count font-mono">{{ logsService.automationEntries().length }}</span>
+      }
+    </button>
+
+    <button
+      type="button"
+      class="tl-tab-btn"
+      [class.tl-tab-btn--active]="activeTab() === 'identity'"
+      (click)="switchTab('identity')"
+    >
+      <i class="pi pi-user"></i>
+      <span>Identity History</span>
+      @if (logsService.identityEvents().length > 0) {
+        <span class="tl-tab-count font-mono">{{ logsService.identityEvents().length }}</span>
+      }
+    </button>
+
+    <button
+      type="button"
+      class="tl-tab-btn"
+      [class.tl-tab-btn--active]="activeTab() === 'va-health'"
+      (click)="switchTab('va-health')"
+    >
+      <i class="pi pi-desktop"></i>
+      <span>VA Health</span>
+      @if (logsService.vaHealthEntries().length > 0) {
+        <span class="tl-tab-count font-mono">{{ logsService.vaHealthEntries().length }}</span>
+      }
+    </button>
+
+    <button
+      type="button"
+      class="tl-tab-btn"
+      [class.tl-tab-btn--active]="activeTab() === 'unified'"
+      (click)="switchTab('unified')"
+    >
+      <i class="pi pi-sitemap"></i>
+      <span>All Logs</span>
+      @if (allUnifiedEntries().length > 0) {
+        <span class="tl-tab-count font-mono">{{ allUnifiedEntries().length }}</span>
+      }
+    </button>
+  </nav>
+
+  <div class="tl-scroll-body">
+    @if (logsService.metaError(); as mErr) {
+      <div class="inline-alert inline-alert--error">
+        <i class="pi pi-exclamation-triangle"></i>
+        <span>{{ mErr }}</span>
+      </div>
+    }
+
+    <!-- ================================================================== -->
+    <!-- TAB 1: AUDIT & SECURITY EVENT LOGS (`POST /search/v1` events)      -->
+    <!-- ================================================================== -->
+    @if (activeTab() === 'audit') {
+      <section class="control-card">
+        <div class="control-row">
+          <div class="control-group control-group--sm">
+            <label class="control-label">Time Window</label>
+            <div class="tl-dropdown-container" (click)="$event.stopPropagation()">
+              <button
+                type="button"
+                class="tl-dropdown-trigger"
+                [class.tl-dropdown-trigger--open]="openDropdownKey() === 'audit-time'"
+                (click)="toggleDropdown('audit-time', $event)"
+              >
+                <span class="tl-dropdown-trigger__left">
+                  <i class="pi pi-clock tl-dropdown-trigger__icon"></i>
+                  <span class="tl-dropdown-trigger__name">{{ optionLabel(timeRangeOptions, auditTimeRange()) }}</span>
+                </span>
+                <i class="pi pi-chevron-down tl-dropdown-trigger__chevron" [class.tl-dropdown-trigger__chevron--up]="openDropdownKey() === 'audit-time'"></i>
+              </button>
+              @if (openDropdownKey() === 'audit-time') {
+                <div class="tl-dropdown-menu" (click)="$event.stopPropagation()">
+                  <div class="tl-dropdown-list">
+                    @for (opt of timeRangeOptions; track opt.value) {
+                      <button
+                        type="button"
+                        class="tl-dropdown-item"
+                        [class.tl-dropdown-item--selected]="auditTimeRange() === opt.value"
+                        (click)="auditTimeRange.set(opt.value); closeDropdowns()"
+                      >
+                        <span class="tl-dropdown-item__name">{{ opt.label }}</span>
+                        @if (auditTimeRange() === opt.value) {
+                          <i class="pi pi-check tl-check-icon"></i>
+                        }
+                      </button>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+
+          <div class="control-group control-group--lg">
+            <label class="control-label">Event Type (Filter Loaded)</label>
+            <div class="tl-dropdown-container" (click)="$event.stopPropagation()">
+              <button
+                type="button"
+                class="tl-dropdown-trigger"
+                [class.tl-dropdown-trigger--open]="openDropdownKey() === 'audit-type'"
+                (click)="toggleDropdown('audit-type', $event)"
+              >
+                <span class="tl-dropdown-trigger__name">{{ optionLabel(auditTypeOptions(), auditTypeFilter()) }}</span>
+                <i class="pi pi-chevron-down tl-dropdown-trigger__chevron" [class.tl-dropdown-trigger__chevron--up]="openDropdownKey() === 'audit-type'"></i>
+              </button>
+              @if (openDropdownKey() === 'audit-type') {
+                <div class="tl-dropdown-menu tl-dropdown-menu--wide" (click)="$event.stopPropagation()">
+                  <div class="tl-dropdown-list">
+                    @for (opt of auditTypeOptions(); track opt.value) {
+                      <button
+                        type="button"
+                        class="tl-dropdown-item"
+                        [class.tl-dropdown-item--selected]="auditTypeFilter() === opt.value"
+                        (click)="auditTypeFilter.set(opt.value); closeDropdowns()"
+                      >
+                        <span class="tl-dropdown-item__name font-mono">{{ opt.label }}</span>
+                        @if (auditTypeFilter() === opt.value) {
+                          <i class="pi pi-check tl-check-icon"></i>
+                        }
+                      </button>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+
+          <div class="control-group control-group--actions">
+            <div class="btn-cluster">
+              <button
+                type="button"
+                class="primary-run-btn"
+                (click)="runAuditQuery()"
+                [disabled]="logsService.auditLoading()"
+              >
+                <i class="pi" [class.pi-spin]="logsService.auditLoading()" [class.pi-spinner]="logsService.auditLoading()" [class.pi-play]="!logsService.auditLoading()"></i>
+                <span>{{ logsService.auditLoading() ? 'Querying...' : 'Query Events' }}</span>
+              </button>
+
+              <button
+                type="button"
+                class="secondary-action-btn"
+                [class.secondary-action-btn--live]="auditLiveTail()"
+                (click)="toggleAuditLiveTail()"
+              >
+                <i class="pi" [class.pi-spin]="auditLiveTail()" [class.pi-sync]="auditLiveTail()" [class.pi-bolt]="!auditLiveTail()"></i>
+                <span>{{ auditLiveTail() ? 'Live Tail ON (10s)' : 'Live Tail' }}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="sub-filter-row">
+          <div class="level-pills">
+            <span class="control-label">Lens:</span>
+            @for (lens of auditLensOptions; track lens.value) {
+              <button
+                type="button"
+                class="pill-btn"
+                [class.pill-btn--active]="auditLens() === lens.value"
+                (click)="auditLens.set(lens.value); runAuditQuery()"
+              >
+                {{ lens.label }}
+              </button>
+            }
+          </div>
+
+          <div class="input-icon-wrap">
+            <i class="pi pi-hashtag"></i>
+            <input
+              type="text"
+              class="ctrl-input font-mono"
+              placeholder="Filter trackingNumber..."
+              [ngModel]="auditTrackingNumber()"
+              (ngModelChange)="auditTrackingNumber.set($event)"
+            />
+          </div>
+
+          <div class="input-icon-wrap input-icon-wrap--search">
+            <i class="pi pi-search"></i>
+            <input
+              type="text"
+              class="ctrl-input"
+              placeholder="Search actor, target, technical name, summary..."
+              [ngModel]="auditSearchText()"
+              (ngModelChange)="auditSearchText.set($event)"
+            />
+          </div>
+
+          <button type="button" class="mini-clear-btn" (click)="clearAuditFilters()">
+            <i class="pi pi-filter-slash"></i>
+            Reset
+          </button>
+        </div>
+
+        @if (logsService.auditError(); as aErr) {
+          <div class="inline-alert inline-alert--error">
+            <i class="pi pi-times-circle"></i>
+            <span>{{ aErr }}</span>
+          </div>
+        }
+      </section>
+
+      <section class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Loaded Search Events</div>
+          <div class="kpi-value font-mono">{{ auditSummary().total | number }}</div>
+          <div class="kpi-sub">
+            @if (logsService.auditLastFetchedAt()) {
+              Updated {{ logsService.auditLastFetchedAt() }}
+            } @else {
+              POST /search/v1 (events)
+            }
+          </div>
+        </div>
+        <button
+          type="button"
+          class="kpi-card kpi-card--danger kpi-card--clickable"
+          [class.kpi-card--active]="auditErrorsOnly()"
+          [attr.aria-pressed]="auditErrorsOnly()"
+          (click)="toggleAuditErrorsOnly()"
+          pTooltip="Click to toggle showing only FAILED events"
+          tooltipPosition="bottom"
+        >
+          <div class="kpi-label">Failed</div>
+          <div class="kpi-value font-mono">{{ auditSummary().errorCount | number }}</div>
+          <div class="kpi-sub">
+            {{ auditErrorsOnly() ? 'Filtering errors only · click to clear' : 'FAILED status events · click to filter' }}
+          </div>
+        </button>
+        <div class="kpi-card kpi-card--warn">
+          <div class="kpi-label">Warnings</div>
+          <div class="kpi-value font-mono">{{ auditSummary().warnCount | number }}</div>
+          <div class="kpi-sub">WARNING / PARTIAL events</div>
+        </div>
+        <div class="kpi-card kpi-card--accent">
+          <div class="kpi-label">Activity Scope</div>
+          <div class="kpi-value font-mono">{{ auditSummary().typeCount }} Types / {{ auditSummary().actorCount }} Actors</div>
+          <div class="kpi-sub">Click Pivot to correlate</div>
+        </div>
+      </section>
+
+      <section class="table-card">
+        <div class="table-wrap">
+          <table class="logs-table">
+            <thead>
+              <tr>
+                <th>Timestamp</th>
+                <th>Status</th>
+                <th>Type / Technical Name</th>
+                <th>Actor -&gt; Target</th>
+                <th>Tracking #</th>
+                <th>Summary</th>
+                <th class="col-actions">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of pagedAuditEvents(); track row.id) {
+                <tr [class.row-error]="row.level === 'ERROR'" [class.row-warn]="row.level === 'WARN'">
+                  <td class="col-ts font-mono">{{ formatTimestamp(row.timestamp) }}</td>
+                  <td>
+                    <span class="level-badge" [ngClass]="'level-badge--' + row.level.toLowerCase()">
+                      {{ row.status }}
+                    </span>
+                  </td>
+                  <td>
+                    <div class="cell-stack">
+                      <span class="cell-primary">{{ row.type || '-' }}</span>
+                      <span class="cell-sub font-mono">{{ row.technicalName || row.operation }}</span>
+                    </div>
+                  </td>
+                  <td>
+                    <div class="cell-stack">
+                      <span class="cell-primary">{{ row.targetName || '-' }}</span>
+                      @if (row.actorName) {
+                        <span class="cell-sub">Actor: {{ row.actorName }}</span>
+                      }
+                    </div>
+                  </td>
+                  <td>
+                    @if (row.trackingNumber) {
+                      <button
+                        type="button"
+                        class="req-chip font-mono"
+                        (click)="auditTrackingNumber.set(row.trackingNumber)"
+                        pTooltip="Filter Search Events by this trackingNumber"
+                      >
+                        {{ row.trackingNumber.slice(0, 12) }}...
+                      </button>
+                    } @else {
+                      <span class="cell-sub">-</span>
+                    }
+                  </td>
+                  <td class="col-msg">
+                    <div class="msg-preview" [title]="row.summary">{{ row.summary }}</div>
+                  </td>
+                  <td class="col-actions">
+                    <div class="action-btn-pair">
+                      <button
+                        type="button"
+                        class="icon-btn icon-btn--sm"
+                        (click)="pivotToUnified(row.trackingNumber, row.timestamp)"
+                        pTooltip="Correlate in All Logs"
+                        tooltipPosition="left"
+                      >
+                        <i class="pi pi-compass"></i>
+                      </button>
+                      <button
+                        type="button"
+                        class="icon-btn icon-btn--sm"
+                        (click)="inspectEntry('Search Event (' + row.technicalName + ')', row.raw)"
+                        pTooltip="Inspect Raw JSON"
+                        tooltipPosition="left"
+                      >
+                        <i class="pi pi-eye"></i>
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="7" class="empty-table-cell">
+                    @if (logsService.auditLoading()) {
+                      <i class="pi pi-spin pi-spinner"></i> Querying tenant search events...
+                    } @else {
+                      No search events matched your current filters.
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <div class="pagination-bar">
+          <div class="pagination-info">
+            Showing
+            <strong>{{ filteredAuditEvents().length === 0 ? 0 : (Math.min(auditCurrentPage(), auditTotalPages()) - 1) * auditPageSize() + 1 }}</strong>
+            -
+            <strong>{{ Math.min(Math.min(auditCurrentPage(), auditTotalPages()) * auditPageSize(), filteredAuditEvents().length) }}</strong>
+            of <strong>{{ filteredAuditEvents().length | number }}</strong> entries
+          </div>
+
+          <div class="pagination-controls">
+            <div class="tl-dropdown-container tl-dropdown-container--compact" (click)="$event.stopPropagation()">
+              <button
+                type="button"
+                class="tl-dropdown-trigger tl-dropdown-trigger--compact"
+                [class.tl-dropdown-trigger--open]="openDropdownKey() === 'audit-pagesize'"
+                (click)="toggleDropdown('audit-pagesize', $event)"
+              >
+                <span class="font-mono">{{ auditPageSize() }} / page</span>
+                <i class="pi pi-chevron-down tl-dropdown-trigger__chevron" [class.tl-dropdown-trigger__chevron--up]="openDropdownKey() === 'audit-pagesize'"></i>
+              </button>
+              @if (openDropdownKey() === 'audit-pagesize') {
+                <div class="tl-dropdown-menu tl-dropdown-menu--up tl-dropdown-menu--compact" (click)="$event.stopPropagation()">
+                  <div class="tl-dropdown-list">
+                    @for (sz of pageSizeOptions; track sz) {
+                      <button
+                        type="button"
+                        class="tl-dropdown-item"
+                        [class.tl-dropdown-item--selected]="auditPageSize() === sz"
+                        (click)="auditPageSize.set(sz); closeDropdowns()"
+                      >
+                        <span class="font-mono">{{ sz }} / page</span>
+                        @if (auditPageSize() === sz) {
+                          <i class="pi pi-check tl-check-icon"></i>
+                        }
+                      </button>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+
+            <button
+              type="button"
+              class="icon-btn"
+              (click)="auditCurrentPage.set(Math.max(1, auditCurrentPage() - 1))"
+              [disabled]="auditCurrentPage() <= 1"
+            >
+              <i class="pi pi-chevron-left"></i>
+            </button>
+            <span class="font-mono">Page {{ auditCurrentPage() }} / {{ auditTotalPages() }}</span>
+            <button
+              type="button"
+              class="icon-btn"
+              (click)="auditCurrentPage.set(Math.min(auditTotalPages(), auditCurrentPage() + 1))"
+              [disabled]="auditCurrentPage() >= auditTotalPages()"
+            >
+              <i class="pi pi-chevron-right"></i>
+            </button>
+          </div>
+        </div>
+      </section>
+    }
+
+    <!-- ================================================================== -->
+    <!-- TAB 2: SAAS CONNECTIVITY LOGS (`POST /platform-logs/v1/query`)     -->
+    <!-- ================================================================== -->
+    @if (activeTab() === 'saas') {
+      <section class="control-card">
+        <div class="control-row">
+          <div class="control-group control-group--sm">
+            <label class="control-label">Time Window</label>
+            <div class="tl-dropdown-container" (click)="$event.stopPropagation()">
+              <button
+                type="button"
+                class="tl-dropdown-trigger"
+                [class.tl-dropdown-trigger--open]="openDropdownKey() === 'saas-time'"
+                (click)="toggleDropdown('saas-time', $event)"
+              >
+                <span class="tl-dropdown-trigger__left">
+                  <i class="pi pi-clock tl-dropdown-trigger__icon"></i>
+                  <span class="tl-dropdown-trigger__name">{{ optionLabel(timeRangeOptions, saasTimeRange()) }}</span>
+                </span>
+                <i class="pi pi-chevron-down tl-dropdown-trigger__chevron" [class.tl-dropdown-trigger__chevron--up]="openDropdownKey() === 'saas-time'"></i>
+              </button>
+
+              @if (openDropdownKey() === 'saas-time') {
+                <div class="tl-dropdown-menu" (click)="$event.stopPropagation()">
+                  <div class="tl-dropdown-list">
+                    @for (opt of timeRangeOptions; track opt.value) {
+                      <button
+                        type="button"
+                        class="tl-dropdown-item"
+                        [class.tl-dropdown-item--selected]="saasTimeRange() === opt.value"
+                        (click)="selectTimeRange(opt.value)"
+                      >
+                        <span class="tl-dropdown-item__name">{{ opt.label }}</span>
+                        @if (saasTimeRange() === opt.value) {
+                          <i class="pi pi-check tl-check-icon"></i>
+                        }
+                      </button>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+
+          <div class="control-group control-group--lg">
+            <label class="control-label">Target Source (Optional)</label>
+            <div class="tl-dropdown-container" (click)="$event.stopPropagation()">
+              <button
+                type="button"
+                class="tl-dropdown-trigger"
+                [class.tl-dropdown-trigger--open]="openDropdownKey() === 'saas-source'"
+                (click)="toggleDropdown('saas-source', $event)"
+              >
+                <span class="tl-dropdown-trigger__left">
+                  <i class="pi pi-database tl-dropdown-trigger__icon"></i>
+                  <span class="tl-dropdown-trigger__name">{{ selectedSaasSourceLabel() }}</span>
+                </span>
+                <i class="pi pi-chevron-down tl-dropdown-trigger__chevron" [class.tl-dropdown-trigger__chevron--up]="openDropdownKey() === 'saas-source'"></i>
+              </button>
+
+              @if (openDropdownKey() === 'saas-source') {
+                <div class="tl-dropdown-menu tl-dropdown-menu--wide" (click)="$event.stopPropagation()">
+                  <div class="tl-dropdown-search">
+                    <i class="pi pi-search"></i>
+                    <input
+                      type="text"
+                      class="tl-dropdown-input"
+                      [placeholder]="'Filter ' + logsService.saasSources().length + ' sources...'"
+                      [ngModel]="saasSourceSearch()"
+                      (ngModelChange)="saasSourceSearch.set($event)"
+                    />
+                  </div>
+                  <div class="tl-dropdown-list">
+                    <button
+                      type="button"
+                      class="tl-dropdown-item"
+                      [class.tl-dropdown-item--selected]="saasSelectedSourceId() === ''"
+                      (click)="selectSaasSource('')"
+                    >
+                      <span class="tl-dropdown-item__name">All Sources</span>
+                      @if (saasSelectedSourceId() === '') {
+                        <i class="pi pi-check tl-check-icon"></i>
+                      }
+                    </button>
+                    @for (src of filteredSaasSources(); track src.id) {
+                      <button
+                        type="button"
+                        class="tl-dropdown-item"
+                        [class.tl-dropdown-item--selected]="saasSelectedSourceId() === src.id"
+                        (click)="selectSaasSource(src.id)"
+                      >
+                        <span class="tl-dropdown-item__name" [title]="src.name">{{ src.name }}</span>
+                        <span class="tl-dropdown-item__right">
+                          @if (src.type) {
+                            <span class="tl-badge-muted">{{ src.type }}</span>
+                          }
+                          @if (saasSelectedSourceId() === src.id) {
+                            <i class="pi pi-check tl-check-icon"></i>
+                          }
+                        </span>
+                      </button>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+
+          <div class="control-group control-group--sm">
+            <label class="control-label">Component</label>
+            <div class="tl-dropdown-container" (click)="$event.stopPropagation()">
+              <button
+                type="button"
+                class="tl-dropdown-trigger"
+                [class.tl-dropdown-trigger--open]="openDropdownKey() === 'saas-comp'"
+                (click)="toggleDropdown('saas-comp', $event)"
+              >
+                <span class="tl-dropdown-trigger__name">{{ optionLabel(componentOptions, saasComponent()) }}</span>
+                <i class="pi pi-chevron-down tl-dropdown-trigger__chevron" [class.tl-dropdown-trigger__chevron--up]="openDropdownKey() === 'saas-comp'"></i>
+              </button>
+
+              @if (openDropdownKey() === 'saas-comp') {
+                <div class="tl-dropdown-menu" (click)="$event.stopPropagation()">
+                  <div class="tl-dropdown-list">
+                    @for (opt of componentOptions; track opt.label) {
+                      <button
+                        type="button"
+                        class="tl-dropdown-item"
+                        [class.tl-dropdown-item--selected]="saasComponent() === opt.value"
+                        (click)="selectSaasComponent(opt.value)"
+                      >
+                        <span class="tl-dropdown-item__name">{{ opt.label }}</span>
+                        @if (saasComponent() === opt.value) {
+                          <i class="pi pi-check tl-check-icon"></i>
+                        }
+                      </button>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+
+          <div class="control-group control-group--sm">
+            <label class="control-label">Event</label>
+            <div class="tl-dropdown-container" (click)="$event.stopPropagation()">
+              <button
+                type="button"
+                class="tl-dropdown-trigger"
+                [class.tl-dropdown-trigger--open]="openDropdownKey() === 'saas-evt'"
+                (click)="toggleDropdown('saas-evt', $event)"
+              >
+                <span class="tl-dropdown-trigger__name">{{ optionLabel(eventOptions, saasEvent()) }}</span>
+                <i class="pi pi-chevron-down tl-dropdown-trigger__chevron" [class.tl-dropdown-trigger__chevron--up]="openDropdownKey() === 'saas-evt'"></i>
+              </button>
+
+              @if (openDropdownKey() === 'saas-evt') {
+                <div class="tl-dropdown-menu" (click)="$event.stopPropagation()">
+                  <div class="tl-dropdown-list">
+                    @for (opt of eventOptions; track opt.label) {
+                      <button
+                        type="button"
+                        class="tl-dropdown-item"
+                        [class.tl-dropdown-item--selected]="saasEvent() === opt.value"
+                        (click)="selectSaasEvent(opt.value)"
+                      >
+                        <span class="tl-dropdown-item__name">{{ opt.label }}</span>
+                        @if (saasEvent() === opt.value) {
+                          <i class="pi pi-check tl-check-icon"></i>
+                        }
+                      </button>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+
+          <div class="control-group control-group--actions">
+            <div class="btn-cluster">
+              <button
+                type="button"
+                class="primary-run-btn"
+                (click)="runSaasQuery()"
+                [disabled]="logsService.saasLoading()"
+              >
+                <i class="pi" [class.pi-spin]="logsService.saasLoading()" [class.pi-spinner]="logsService.saasLoading()" [class.pi-play]="!logsService.saasLoading()"></i>
+                <span>{{ logsService.saasLoading() ? 'Querying...' : 'Query Logs' }}</span>
+              </button>
+
+              <button
+                type="button"
+                class="secondary-action-btn"
+                [class.secondary-action-btn--live]="saasLiveTail()"
+                (click)="toggleSaasLiveTail()"
+              >
+                <i class="pi" [class.pi-spin]="saasLiveTail()" [class.pi-sync]="saasLiveTail()" [class.pi-bolt]="!saasLiveTail()"></i>
+                <span>{{ saasLiveTail() ? 'Live Tail ON (5s)' : 'Live Tail' }}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="sub-filter-row">
+          <div class="level-pills">
+            <span class="control-label">Levels:</span>
+            @for (lvl of levelChoices; track lvl) {
+              <button
+                type="button"
+                class="pill-btn"
+                [class.pill-btn--active]="saasLevels().includes(lvl)"
+                (click)="toggleSaasLevel(lvl)"
+              >
+                {{ lvl }}
+              </button>
+            }
+          </div>
+
+          <div class="input-icon-wrap">
+            <i class="pi pi-hashtag"></i>
+            <input
+              type="text"
+              class="ctrl-input font-mono"
+              placeholder="Filter by requestID..."
+              [ngModel]="saasRequestId()"
+              (ngModelChange)="saasRequestId.set($event)"
+            />
+          </div>
+
+          <div class="input-icon-wrap input-icon-wrap--search">
+            <i class="pi pi-search"></i>
+            <input
+              type="text"
+              class="ctrl-input"
+              placeholder="Client search message, source, command..."
+              [ngModel]="saasSearchText()"
+              (ngModelChange)="saasSearchText.set($event)"
+            />
+          </div>
+
+          @if (logsService.saasNextToken()) {
+            <button
+              type="button"
+              class="secondary-action-btn"
+              (click)="loadMoreSaasLogs()"
+              [disabled]="logsService.saasLoading()"
+            >
+              <i class="pi pi-plus-circle"></i>
+              <span>Load More</span>
+            </button>
+          }
+
+          <button type="button" class="mini-clear-btn" (click)="clearSaasFilters()">
+            <i class="pi pi-filter-slash"></i>
+            Reset
+          </button>
+        </div>
+
+        @if (logsService.saasError(); as sErr) {
+          <div class="inline-alert inline-alert--error">
+            <i class="pi pi-times-circle"></i>
+            <span>{{ sErr }}</span>
+          </div>
+        }
+      </section>
+
+      <section class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Loaded Entries</div>
+          <div class="kpi-value font-mono">{{ saasSummary().total | number }}</div>
+          <div class="kpi-sub">
+            @if (logsService.saasLastFetchedAt()) {
+              Updated {{ logsService.saasLastFetchedAt() }}
+            } @else {
+              Query POST /platform-logs/v1/query
+            }
+          </div>
+        </div>
+        <button
+          type="button"
+          class="kpi-card kpi-card--danger kpi-card--clickable"
+          [class.kpi-card--active]="saasErrorsOnly()"
+          [attr.aria-pressed]="saasErrorsOnly()"
+          (click)="toggleSaasErrorsOnly()"
+          pTooltip="Click to toggle showing only ERROR / FATAL events"
+          tooltipPosition="bottom"
+        >
+          <div class="kpi-label">Errors</div>
+          <div class="kpi-value font-mono">{{ saasSummary().errorCount | number }}</div>
+          <div class="kpi-sub">
+            {{ saasErrorsOnly() ? 'Filtering errors only · click to clear' : 'ERROR / FATAL events · click to filter' }}
+          </div>
+        </button>
+        <div class="kpi-card kpi-card--warn">
+          <div class="kpi-label">Warnings</div>
+          <div class="kpi-value font-mono">{{ saasSummary().warnCount | number }}</div>
+          <div class="kpi-sub">WARN events</div>
+        </div>
+        <div class="kpi-card kpi-card--accent">
+          <div class="kpi-label">Traced Requests</div>
+          <div class="kpi-value font-mono">{{ saasSummary().uniqueRequests | number }}</div>
+          <div class="kpi-sub">{{ saasSummary().uniqueSources }} active source(s)</div>
+        </div>
+      </section>
+
+      <section class="table-card">
+        <div class="table-wrap">
+          <table class="logs-table">
+            <thead>
+              <tr>
+                <th>Timestamp</th>
+                <th>Level</th>
+                <th>Component / Event</th>
+                <th>Source / Command</th>
+                <th>Request ID</th>
+                <th>Message</th>
+                <th class="col-actions">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of pagedSaasLogs(); track row.id) {
+                <tr [class.row-error]="row.level === 'ERROR' || row.level === 'FATAL'" [class.row-warn]="row.level === 'WARN'">
+                  <td class="col-ts font-mono">{{ formatTimestamp(row.timestamp) }}</td>
+                  <td>
+                    <span class="level-badge" [ngClass]="'level-badge--' + row.level.toLowerCase()">
+                      {{ row.level }}
+                    </span>
+                  </td>
+                  <td>
+                    <div class="cell-stack">
+                      <span class="cell-primary">{{ row.event || '-' }}</span>
+                      <span class="cell-sub">{{ row.component }}</span>
+                    </div>
+                  </td>
+                  <td>
+                    <div class="cell-stack">
+                      <span class="cell-primary">{{ row.sourceName }}</span>
+                      @if (row.commandType) {
+                        <span class="cmd-chip font-mono">{{ row.commandType }}</span>
+                      }
+                    </div>
+                  </td>
+                  <td>
+                    @if (row.requestID) {
+                      <button
+                        type="button"
+                        class="req-chip font-mono"
+                        (click)="filterSaasByRequestId(row.requestID)"
+                        pTooltip="Filter SaaS logs by this requestID"
+                        tooltipPosition="top"
+                      >
+                        {{ row.requestID.slice(0, 12) }}...
+                      </button>
+                    } @else {
+                      <span class="cell-sub">-</span>
+                    }
+                  </td>
+                  <td class="col-msg">
+                    <div class="msg-preview" [title]="row.displayMessage">{{ row.displayMessage }}</div>
+                  </td>
+                  <td class="col-actions">
+                    <div class="action-btn-pair">
+                      <button
+                        type="button"
+                        class="icon-btn icon-btn--sm"
+                        (click)="pivotToUnified(row.requestID, row.timestamp)"
+                        pTooltip="Correlate in All Logs"
+                        tooltipPosition="left"
+                      >
+                        <i class="pi pi-compass"></i>
+                      </button>
+                      <button
+                        type="button"
+                        class="icon-btn icon-btn--sm"
+                        (click)="inspectEntry('SaaS Log Entry (' + row.event + ')', row.raw)"
+                        pTooltip="Inspect Raw JSON"
+                        tooltipPosition="left"
+                      >
+                        <i class="pi pi-eye"></i>
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="7" class="empty-table-cell">
+                    @if (logsService.saasLoading()) {
+                      <i class="pi pi-spin pi-spinner"></i> Querying tenant SaaS connector logs...
+                    } @else {
+                      No SaaS connector logs matched your current filters. Try widening the Time Window or clearing filters.
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <div class="pagination-bar">
+          <div class="pagination-info">
+            Showing
+            <strong>{{ filteredSaasLogs().length === 0 ? 0 : (Math.min(saasCurrentPage(), saasTotalPages()) - 1) * saasPageSize() + 1 }}</strong>
+            -
+            <strong>{{ Math.min(Math.min(saasCurrentPage(), saasTotalPages()) * saasPageSize(), filteredSaasLogs().length) }}</strong>
+            of <strong>{{ filteredSaasLogs().length | number }}</strong> entries
+          </div>
+
+          <div class="pagination-controls">
+            <div class="tl-dropdown-container tl-dropdown-container--compact" (click)="$event.stopPropagation()">
+              <button
+                type="button"
+                class="tl-dropdown-trigger tl-dropdown-trigger--compact"
+                [class.tl-dropdown-trigger--open]="openDropdownKey() === 'saas-pagesize'"
+                (click)="toggleDropdown('saas-pagesize', $event)"
+              >
+                <span class="font-mono">{{ saasPageSize() }} / page</span>
+                <i class="pi pi-chevron-down tl-dropdown-trigger__chevron" [class.tl-dropdown-trigger__chevron--up]="openDropdownKey() === 'saas-pagesize'"></i>
+              </button>
+              @if (openDropdownKey() === 'saas-pagesize') {
+                <div class="tl-dropdown-menu tl-dropdown-menu--up tl-dropdown-menu--compact" (click)="$event.stopPropagation()">
+                  <div class="tl-dropdown-list">
+                    @for (sz of pageSizeOptions; track sz) {
+                      <button
+                        type="button"
+                        class="tl-dropdown-item"
+                        [class.tl-dropdown-item--selected]="saasPageSize() === sz"
+                        (click)="saasPageSize.set(sz); closeDropdowns()"
+                      >
+                        <span class="font-mono">{{ sz }} / page</span>
+                        @if (saasPageSize() === sz) {
+                          <i class="pi pi-check tl-check-icon"></i>
+                        }
+                      </button>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+
+            <button
+              type="button"
+              class="icon-btn"
+              (click)="saasCurrentPage.set(Math.max(1, saasCurrentPage() - 1))"
+              [disabled]="saasCurrentPage() <= 1"
+            >
+              <i class="pi pi-chevron-left"></i>
+            </button>
+            <span class="font-mono">Page {{ saasCurrentPage() }} / {{ saasTotalPages() }}</span>
+            <button
+              type="button"
+              class="icon-btn"
+              (click)="saasCurrentPage.set(Math.min(saasTotalPages(), saasCurrentPage() + 1))"
+              [disabled]="saasCurrentPage() >= saasTotalPages()"
+            >
+              <i class="pi pi-chevron-right"></i>
+            </button>
+          </div>
+        </div>
+      </section>
+    }
+
+    <!-- ================================================================== -->
+    <!-- TAB 3: CLOUD TASKS, ACTIVITIES & ACCESS REQUESTS (READ-ONLY)       -->
+    <!-- ================================================================== -->
+    @if (activeTab() === 'cloud') {
+      <section class="control-card">
+        <div class="control-row">
+          <div class="control-group control-group--sm">
+            <label class="control-label">Cluster</label>
+            <div class="tl-dropdown-container" (click)="$event.stopPropagation()">
+              <button
+                type="button"
+                class="tl-dropdown-trigger"
+                [class.tl-dropdown-trigger--open]="openDropdownKey() === 'cloud-cl'"
+                (click)="toggleDropdown('cloud-cl', $event)"
+              >
+                <span class="tl-dropdown-trigger__name">{{ optionLabel(cloudClusterOptions(), cloudClusterFilter()) }}</span>
+                <i class="pi pi-chevron-down tl-dropdown-trigger__chevron" [class.tl-dropdown-trigger__chevron--up]="openDropdownKey() === 'cloud-cl'"></i>
+              </button>
+              @if (openDropdownKey() === 'cloud-cl') {
+                <div class="tl-dropdown-menu" (click)="$event.stopPropagation()">
+                  <div class="tl-dropdown-list">
+                    @for (opt of cloudClusterOptions(); track opt.value) {
+                      <button
+                        type="button"
+                        class="tl-dropdown-item"
+                        [class.tl-dropdown-item--selected]="cloudClusterFilter() === opt.value"
+                        (click)="cloudClusterFilter.set(opt.value); closeDropdowns()"
+                      >
+                        <span class="tl-dropdown-item__name">{{ opt.label }}</span>
+                        @if (cloudClusterFilter() === opt.value) {
+                          <i class="pi pi-check tl-check-icon"></i>
+                        }
+                      </button>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+
+          <div class="control-group control-group--lg">
+            <label class="control-label">Source</label>
+            <div class="tl-dropdown-container" (click)="$event.stopPropagation()">
+              <button
+                type="button"
+                class="tl-dropdown-trigger"
+                [class.tl-dropdown-trigger--open]="openDropdownKey() === 'cloud-src'"
+                (click)="toggleDropdown('cloud-src', $event)"
+              >
+                <span class="tl-dropdown-trigger__name">{{ optionLabel(cloudSourceOptions(), cloudSourceFilter()) }}</span>
+                <i class="pi pi-chevron-down tl-dropdown-trigger__chevron" [class.tl-dropdown-trigger__chevron--up]="openDropdownKey() === 'cloud-src'"></i>
+              </button>
+              @if (openDropdownKey() === 'cloud-src') {
+                <div class="tl-dropdown-menu tl-dropdown-menu--wide" (click)="$event.stopPropagation()">
+                  <div class="tl-dropdown-list">
+                    @for (opt of cloudSourceOptions(); track opt.value) {
+                      <button
+                        type="button"
+                        class="tl-dropdown-item"
+                        [class.tl-dropdown-item--selected]="cloudSourceFilter() === opt.value"
+                        (click)="cloudSourceFilter.set(opt.value); closeDropdowns()"
+                      >
+                        <span class="tl-dropdown-item__name">{{ opt.label }}</span>
+                        @if (cloudSourceFilter() === opt.value) {
+                          <i class="pi pi-check tl-check-icon"></i>
+                        }
+                      </button>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+
+          <div class="control-group control-group--sm">
+            <label class="control-label">Telemetry Kind</label>
+            <div class="tl-dropdown-container" (click)="$event.stopPropagation()">
+              <button
+                type="button"
+                class="tl-dropdown-trigger"
+                [class.tl-dropdown-trigger--open]="openDropdownKey() === 'cloud-kind'"
+                (click)="toggleDropdown('cloud-kind', $event)"
+              >
+                <span class="tl-dropdown-trigger__name">{{ optionLabel(cloudKindOptions, cloudKindFilter()) }}</span>
+                <i class="pi pi-chevron-down tl-dropdown-trigger__chevron" [class.tl-dropdown-trigger__chevron--up]="openDropdownKey() === 'cloud-kind'"></i>
+              </button>
+              @if (openDropdownKey() === 'cloud-kind') {
+                <div class="tl-dropdown-menu" (click)="$event.stopPropagation()">
+                  <div class="tl-dropdown-list">
+                    @for (opt of cloudKindOptions; track opt.value) {
+                      <button
+                        type="button"
+                        class="tl-dropdown-item"
+                        [class.tl-dropdown-item--selected]="cloudKindFilter() === opt.value"
+                        (click)="cloudKindFilter.set(opt.value); closeDropdowns()"
+                      >
+                        <span class="tl-dropdown-item__name">{{ opt.label }}</span>
+                        @if (cloudKindFilter() === opt.value) {
+                          <i class="pi pi-check tl-check-icon"></i>
+                        }
+                      </button>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+
+          <div class="control-group control-group--sm">
+            <label class="control-label">Severity</label>
+            <div class="tl-dropdown-container" (click)="$event.stopPropagation()">
+              <button
+                type="button"
+                class="tl-dropdown-trigger"
+                [class.tl-dropdown-trigger--open]="openDropdownKey() === 'cloud-sev'"
+                (click)="toggleDropdown('cloud-sev', $event)"
+              >
+                <span class="tl-dropdown-trigger__name">{{ optionLabel(cloudSeverityOptions, cloudSeverityFilter()) }}</span>
+                <i class="pi pi-chevron-down tl-dropdown-trigger__chevron" [class.tl-dropdown-trigger__chevron--up]="openDropdownKey() === 'cloud-sev'"></i>
+              </button>
+              @if (openDropdownKey() === 'cloud-sev') {
+                <div class="tl-dropdown-menu" (click)="$event.stopPropagation()">
+                  <div class="tl-dropdown-list">
+                    @for (opt of cloudSeverityOptions; track opt.value) {
+                      <button
+                        type="button"
+                        class="tl-dropdown-item"
+                        [class.tl-dropdown-item--selected]="cloudSeverityFilter() === opt.value"
+                        (click)="cloudSeverityFilter.set(opt.value); closeDropdowns()"
+                      >
+                        <span class="tl-dropdown-item__name">{{ opt.label }}</span>
+                        @if (cloudSeverityFilter() === opt.value) {
+                          <i class="pi pi-check tl-check-icon"></i>
+                        }
+                      </button>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+
+          <div class="control-group control-group--actions">
+            <button
+              type="button"
+              class="primary-run-btn"
+              (click)="logsService.loadCloudTelemetry()"
+              [disabled]="logsService.cloudLoading()"
+            >
+              <i class="pi" [class.pi-spin]="logsService.cloudLoading()" [class.pi-spinner]="logsService.cloudLoading()" [class.pi-refresh]="!logsService.cloudLoading()"></i>
+              <span>{{ logsService.cloudLoading() ? 'Loading...' : 'Refresh Telemetry' }}</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="sub-filter-row">
+          <div class="input-icon-wrap input-icon-wrap--search">
+            <i class="pi pi-search"></i>
+            <input
+              type="text"
+              class="ctrl-input"
+              placeholder="Search task type, source, identity, access request summary..."
+              [ngModel]="cloudSearch()"
+              (ngModelChange)="cloudSearch.set($event)"
+            />
+          </div>
+
+          <button
+            type="button"
+            class="mini-clear-btn"
+            (click)="cloudClusterFilter.set('ALL'); cloudSourceFilter.set('ALL'); cloudKindFilter.set('ALL'); cloudSeverityFilter.set('ALL'); cloudSearch.set('')"
+          >
+            <i class="pi pi-filter-slash"></i>
+            Reset
+          </button>
+        </div>
+
+        @if (logsService.cloudError(); as cErr) {
+          <div class="inline-alert inline-alert--error">
+            <i class="pi pi-exclamation-triangle"></i>
+            <span>{{ cErr }}</span>
+          </div>
+        }
+      </section>
+
+      <section class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Tasks, Activities &amp; Requests</div>
+          <div class="kpi-value font-mono">{{ cloudSummary().total | number }}</div>
+          <div class="kpi-sub">
+            @if (logsService.cloudLastFetchedAt()) {
+              Updated {{ logsService.cloudLastFetchedAt() }}
+            } @else {
+              /task-status + /account-activities + /access-request-status
+            }
+          </div>
+        </div>
+        <button
+          type="button"
+          class="kpi-card kpi-card--danger kpi-card--clickable"
+          [class.kpi-card--active]="cloudSeverityFilter() === 'ERROR'"
+          [attr.aria-pressed]="cloudSeverityFilter() === 'ERROR'"
+          (click)="toggleCloudErrorsOnly()"
+          pTooltip="Click to toggle showing only errors / failures"
+          tooltipPosition="bottom"
+        >
+          <div class="kpi-label">Errors</div>
+          <div class="kpi-value font-mono">{{ cloudSummary().errorCount | number }}</div>
+          <div class="kpi-sub">
+            {{ cloudSeverityFilter() === 'ERROR' ? 'Filtering errors only · click to clear' : 'Failed tasks, rejections or errors · click to filter' }}
+          </div>
+        </button>
+        <div class="kpi-card kpi-card--warn">
+          <div class="kpi-label">Warnings / Pending</div>
+          <div class="kpi-value font-mono">{{ cloudSummary().warnCount | number }}</div>
+          <div class="kpi-sub">Warnings or pending approvals</div>
+        </div>
+        <div class="kpi-card kpi-card--accent">
+          <div class="kpi-label">Coverage</div>
+          <div class="kpi-value font-mono">{{ cloudSummary().sourceCount }} Src / {{ cloudSummary().clusterCount }} Cl</div>
+          <div class="kpi-sub">Click Pivot to correlate</div>
+        </div>
+      </section>
+
+      <section class="table-card">
+        <div class="table-wrap">
+          <table class="logs-table">
+            <thead>
+              <tr>
+                <th>Timestamp</th>
+                <th>Level</th>
+                <th>Kind / Type</th>
+                <th>Cluster / Source</th>
+                <th>Identity / Request ID</th>
+                <th>Summary</th>
+                <th class="col-actions">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of pagedCloudEntries(); track row.id) {
+                <tr [class.row-error]="row.level === 'ERROR'" [class.row-warn]="row.level === 'WARN'">
+                  <td class="col-ts font-mono">{{ formatTimestamp(row.timestamp) }}</td>
+                  <td>
+                    <span class="level-badge" [ngClass]="'level-badge--' + row.level.toLowerCase()">
+                      {{ row.status || row.level }}
+                    </span>
+                  </td>
+                  <td>
+                    <div class="cell-stack">
+                      <span class="cell-primary">{{ row.type }}</span>
+                      <span class="cmd-chip font-mono">{{ row.kind }}</span>
+                    </div>
+                  </td>
+                  <td>
+                    <div class="cell-stack">
+                      <span class="cell-primary">{{ row.sourceName }}</span>
+                      <span class="cell-sub">{{ row.clusterName }}</span>
+                    </div>
+                  </td>
+                  <td>
+                    <div class="cell-stack">
+                      @if (row.identityName) {
+                        <span class="cell-sub">{{ row.identityName }}</span>
+                      }
+                      @if (row.requestId) {
+                        <span class="cmd-chip font-mono">{{ row.requestId.slice(0, 12) }}...</span>
+                      }
+                    </div>
+                  </td>
+                  <td class="col-msg">
+                    <div class="msg-preview" [title]="row.summary">{{ row.summary }}</div>
+                  </td>
+                  <td class="col-actions">
+                    <div class="action-btn-pair">
+                      <button
+                        type="button"
+                        class="icon-btn icon-btn--sm"
+                        (click)="pivotToUnified(row.requestId, row.timestamp)"
+                        pTooltip="Correlate in All Logs (±2 min / requestId)"
+                        tooltipPosition="left"
+                      >
+                        <i class="pi pi-compass"></i>
+                      </button>
+                      <button
+                        type="button"
+                        class="icon-btn icon-btn--sm"
+                        (click)="inspectEntry('Cloud ' + row.kind + ' (' + row.type + ')', row.raw, row.messages.join('\n'))"
+                        pTooltip="Inspect Raw JSON"
+                        tooltipPosition="left"
+                      >
+                        <i class="pi pi-eye"></i>
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="7" class="empty-table-cell">
+                    @if (logsService.cloudLoading()) {
+                      <i class="pi pi-spin pi-spinner"></i> Loading cloud tasks, activities, and access requests...
+                    } @else {
+                      No cloud telemetry entries matched your filters.
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <div class="pagination-bar">
+          <div class="pagination-info">
+            Showing
+            <strong>{{ filteredCloudEntries().length === 0 ? 0 : (Math.min(cloudCurrentPage(), cloudTotalPages()) - 1) * cloudPageSize() + 1 }}</strong>
+            -
+            <strong>{{ Math.min(Math.min(cloudCurrentPage(), cloudTotalPages()) * cloudPageSize(), filteredCloudEntries().length) }}</strong>
+            of <strong>{{ filteredCloudEntries().length | number }}</strong> entries
+          </div>
+
+          <div class="pagination-controls">
+            <div class="tl-dropdown-container tl-dropdown-container--compact" (click)="$event.stopPropagation()">
+              <button
+                type="button"
+                class="tl-dropdown-trigger tl-dropdown-trigger--compact"
+                [class.tl-dropdown-trigger--open]="openDropdownKey() === 'cloud-pagesize'"
+                (click)="toggleDropdown('cloud-pagesize', $event)"
+              >
+                <span class="font-mono">{{ cloudPageSize() }} / page</span>
+                <i class="pi pi-chevron-down tl-dropdown-trigger__chevron" [class.tl-dropdown-trigger__chevron--up]="openDropdownKey() === 'cloud-pagesize'"></i>
+              </button>
+              @if (openDropdownKey() === 'cloud-pagesize') {
+                <div class="tl-dropdown-menu tl-dropdown-menu--up tl-dropdown-menu--compact" (click)="$event.stopPropagation()">
+                  <div class="tl-dropdown-list">
+                    @for (sz of pageSizeOptions; track sz) {
+                      <button
+                        type="button"
+                        class="tl-dropdown-item"
+                        [class.tl-dropdown-item--selected]="cloudPageSize() === sz"
+                        (click)="cloudPageSize.set(sz); closeDropdowns()"
+                      >
+                        <span class="font-mono">{{ sz }} / page</span>
+                        @if (cloudPageSize() === sz) {
+                          <i class="pi pi-check tl-check-icon"></i>
+                        }
+                      </button>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+
+            <button
+              type="button"
+              class="icon-btn"
+              (click)="cloudCurrentPage.set(Math.max(1, cloudCurrentPage() - 1))"
+              [disabled]="cloudCurrentPage() <= 1"
+            >
+              <i class="pi pi-chevron-left"></i>
+            </button>
+            <span class="font-mono">Page {{ cloudCurrentPage() }} / {{ cloudTotalPages() }}</span>
+            <button
+              type="button"
+              class="icon-btn"
+              (click)="cloudCurrentPage.set(Math.min(cloudTotalPages(), cloudCurrentPage() + 1))"
+              [disabled]="cloudCurrentPage() >= cloudTotalPages()"
+            >
+              <i class="pi pi-chevron-right"></i>
+            </button>
+          </div>
+        </div>
+      </section>
+    }
+
+    <!-- ================================================================== -->
+    <!-- TAB 4: WORKFLOW EXECUTIONS & EVENT TRIGGER INVOCATIONS             -->
+    <!-- ================================================================== -->
+    @if (activeTab() === 'automation') {
+      <section class="control-card">
+        <div class="control-row">
+          <div class="control-group control-group--lg">
+            <label class="control-label">Workflow ({{ logsService.workflows().length }} discovered)</label>
+            <div class="tl-dropdown-container" (click)="$event.stopPropagation()">
+              <button
+                type="button"
+                class="tl-dropdown-trigger"
+                [class.tl-dropdown-trigger--open]="openDropdownKey() === 'auto-wf'"
+                (click)="toggleDropdown('auto-wf', $event)"
+              >
+                <span class="tl-dropdown-trigger__name">{{ selectedWorkflowLabel() }}</span>
+                <i class="pi pi-chevron-down tl-dropdown-trigger__chevron" [class.tl-dropdown-trigger__chevron--up]="openDropdownKey() === 'auto-wf'"></i>
+              </button>
+              @if (openDropdownKey() === 'auto-wf') {
+                <div class="tl-dropdown-menu tl-dropdown-menu--wide" (click)="$event.stopPropagation()">
+                  <div class="tl-dropdown-search">
+                    <i class="pi pi-search"></i>
+                    <input
+                      type="text"
+                      class="tl-dropdown-input"
+                      placeholder="Filter workflows..."
+                      [ngModel]="autoWorkflowSearch()"
+                      (ngModelChange)="autoWorkflowSearch.set($event)"
+                    />
+                  </div>
+                  <div class="tl-dropdown-list">
+                    <button
+                      type="button"
+                      class="tl-dropdown-item"
+                      [class.tl-dropdown-item--selected]="autoSelectedWorkflowId() === ''"
+                      (click)="selectAutomationWorkflow('')"
+                    >
+                      <span class="tl-dropdown-item__name">All Active Workflows</span>
+                      @if (autoSelectedWorkflowId() === '') {
+                        <i class="pi pi-check tl-check-icon"></i>
+                      }
+                    </button>
+                    @for (wf of filteredWorkflowOptions(); track wf.id) {
+                      <button
+                        type="button"
+                        class="tl-dropdown-item"
+                        [class.tl-dropdown-item--selected]="autoSelectedWorkflowId() === wf.id"
+                        (click)="selectAutomationWorkflow(wf.id)"
+                      >
+                        <span class="tl-dropdown-item__name" [title]="wf.name">{{ wf.name }}</span>
+                        <span class="tl-dropdown-item__right">
+                          <span class="tl-badge-muted font-mono">{{ wf.executionCount }} runs</span>
+                          @if (wf.failureCount > 0) {
+                            <span class="level-badge level-badge--error">{{ wf.failureCount }}</span>
+                          }
+                        </span>
+                      </button>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+
+          <div class="control-group control-group--sm">
+            <label class="control-label">Kind</label>
+            <div class="tl-dropdown-container" (click)="$event.stopPropagation()">
+              <button
+                type="button"
+                class="tl-dropdown-trigger"
+                [class.tl-dropdown-trigger--open]="openDropdownKey() === 'auto-kind'"
+                (click)="toggleDropdown('auto-kind', $event)"
+              >
+                <span class="tl-dropdown-trigger__name">{{ optionLabel(autoKindOptions, autoKindFilter()) }}</span>
+                <i class="pi pi-chevron-down tl-dropdown-trigger__chevron" [class.tl-dropdown-trigger__chevron--up]="openDropdownKey() === 'auto-kind'"></i>
+              </button>
+              @if (openDropdownKey() === 'auto-kind') {
+                <div class="tl-dropdown-menu" (click)="$event.stopPropagation()">
+                  <div class="tl-dropdown-list">
+                    @for (opt of autoKindOptions; track opt.value) {
+                      <button
+                        type="button"
+                        class="tl-dropdown-item"
+                        [class.tl-dropdown-item--selected]="autoKindFilter() === opt.value"
+                        (click)="autoKindFilter.set(opt.value); closeDropdowns()"
+                      >
+                        <span class="tl-dropdown-item__name">{{ opt.label }}</span>
+                        @if (autoKindFilter() === opt.value) {
+                          <i class="pi pi-check tl-check-icon"></i>
+                        }
+                      </button>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+
+          <div class="control-group control-group--sm">
+            <label class="control-label">Severity</label>
+            <div class="tl-dropdown-container" (click)="$event.stopPropagation()">
+              <button
+                type="button"
+                class="tl-dropdown-trigger"
+                [class.tl-dropdown-trigger--open]="openDropdownKey() === 'auto-sev'"
+                (click)="toggleDropdown('auto-sev', $event)"
+              >
+                <span class="tl-dropdown-trigger__name">{{ optionLabel(cloudSeverityOptions, autoSeverityFilter()) }}</span>
+                <i class="pi pi-chevron-down tl-dropdown-trigger__chevron" [class.tl-dropdown-trigger__chevron--up]="openDropdownKey() === 'auto-sev'"></i>
+              </button>
+              @if (openDropdownKey() === 'auto-sev') {
+                <div class="tl-dropdown-menu" (click)="$event.stopPropagation()">
+                  <div class="tl-dropdown-list">
+                    @for (opt of cloudSeverityOptions; track opt.value) {
+                      <button
+                        type="button"
+                        class="tl-dropdown-item"
+                        [class.tl-dropdown-item--selected]="autoSeverityFilter() === opt.value"
+                        (click)="autoSeverityFilter.set(opt.value); closeDropdowns()"
+                      >
+                        <span class="tl-dropdown-item__name">{{ opt.label }}</span>
+                        @if (autoSeverityFilter() === opt.value) {
+                          <i class="pi pi-check tl-check-icon"></i>
+                        }
+                      </button>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+
+          <div class="control-group control-group--actions">
+            <button
+              type="button"
+              class="primary-run-btn"
+              (click)="logsService.loadAutomationLogs(autoSelectedWorkflowId())"
+              [disabled]="logsService.automationLoading()"
+            >
+              <i class="pi" [class.pi-spin]="logsService.automationLoading()" [class.pi-spinner]="logsService.automationLoading()" [class.pi-refresh]="!logsService.automationLoading()"></i>
+              <span>{{ logsService.automationLoading() ? 'Loading...' : 'Refresh Runs' }}</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="sub-filter-row">
+          <div class="input-icon-wrap input-icon-wrap--search">
+            <i class="pi pi-search"></i>
+            <input
+              type="text"
+              class="ctrl-input"
+              placeholder="Search workflow name, trigger, execution ID, error..."
+              [ngModel]="autoSearch()"
+              (ngModelChange)="autoSearch.set($event)"
+            />
+          </div>
+
+          <button
+            type="button"
+            class="mini-clear-btn"
+            (click)="autoSelectedWorkflowId.set(''); autoKindFilter.set('ALL'); autoSeverityFilter.set('ALL'); autoSearch.set(''); logsService.loadAutomationLogs('')"
+          >
+            <i class="pi pi-filter-slash"></i>
+            Reset
+          </button>
+        </div>
+
+        @if (logsService.automationError(); as autoErr) {
+          <div class="inline-alert inline-alert--error">
+            <i class="pi pi-exclamation-triangle"></i>
+            <span>{{ autoErr }}</span>
+          </div>
+        }
+      </section>
+
+      <section class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Loaded Automation Runs</div>
+          <div class="kpi-value font-mono">{{ automationSummary().total | number }}</div>
+          <div class="kpi-sub">
+            @if (logsService.automationLastFetchedAt()) {
+              Updated {{ logsService.automationLastFetchedAt() }}
+            } @else {
+              Workflow Executions &amp; Trigger Invocations
+            }
+          </div>
+        </div>
+        <button
+          type="button"
+          class="kpi-card kpi-card--danger kpi-card--clickable"
+          [class.kpi-card--active]="autoSeverityFilter() === 'ERROR'"
+          [attr.aria-pressed]="autoSeverityFilter() === 'ERROR'"
+          (click)="toggleAutoErrorsOnly()"
+          pTooltip="Click to toggle showing only failed runs & triggers"
+          tooltipPosition="bottom"
+        >
+          <div class="kpi-label">Failed Runs</div>
+          <div class="kpi-value font-mono">{{ automationSummary().errorCount | number }}</div>
+          <div class="kpi-sub">
+            {{ autoSeverityFilter() === 'ERROR' ? 'Filtering errors only · click to clear' : 'Failed executions or triggers · click to filter' }}
+          </div>
+        </button>
+        <div class="kpi-card kpi-card--accent">
+          <div class="kpi-label">Tenant Workflows</div>
+          <div class="kpi-value font-mono">{{ automationSummary().enabledWorkflows }} / {{ automationSummary().totalWorkflows }}</div>
+          <div class="kpi-sub">Enabled / total workflows</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Workflows / Triggers</div>
+          <div class="kpi-value font-mono">{{ automationSummary().wfRunCount }} / {{ automationSummary().triggerCount }}</div>
+          <div class="kpi-sub">Click Step Trace icon to debug</div>
+        </div>
+      </section>
+
+      <section class="table-card">
+        <div class="table-wrap">
+          <table class="logs-table">
+            <thead>
+              <tr>
+                <th>Timestamp</th>
+                <th>Status</th>
+                <th>Kind / Trigger</th>
+                <th>Name</th>
+                <th>Duration</th>
+                <th>Summary</th>
+                <th class="col-actions">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of pagedAutomationEntries(); track row.id) {
+                <tr [class.row-error]="row.level === 'ERROR'" [class.row-warn]="row.level === 'WARN'">
+                  <td class="col-ts font-mono">{{ formatTimestamp(row.timestamp) }}</td>
+                  <td>
+                    <span class="level-badge" [ngClass]="'level-badge--' + row.level.toLowerCase()">
+                      {{ row.status }}
+                    </span>
+                  </td>
+                  <td>
+                    <div class="cell-stack">
+                      <span class="cmd-chip font-mono">{{ row.kind }}</span>
+                      <span class="cell-sub font-mono">{{ row.triggerType }}</span>
+                    </div>
+                  </td>
+                  <td>
+                    <span class="cell-primary">{{ row.name }}</span>
+                  </td>
+                  <td class="col-ts font-mono">{{ row.durationMs > 0 ? row.durationMs + ' ms' : '-' }}</td>
+                  <td class="col-msg">
+                    <div class="msg-preview" [title]="row.summary">{{ row.summary }}</div>
+                  </td>
+                  <td class="col-actions">
+                    <div class="action-btn-pair">
+                      @if (row.kind === 'workflow' && row.executionId) {
+                        <button
+                          type="button"
+                          class="icon-btn icon-btn--sm"
+                          (click)="openWorkflowTrace(row)"
+                          pTooltip="View Step-by-Step Execution History"
+                          tooltipPosition="left"
+                        >
+                          <i class="pi pi-list"></i>
+                        </button>
+                      }
+                      <button
+                        type="button"
+                        class="icon-btn icon-btn--sm"
+                        (click)="pivotToUnified(row.requestId, row.timestamp)"
+                        pTooltip="Correlate in All Logs"
+                        tooltipPosition="left"
+                      >
+                        <i class="pi pi-compass"></i>
+                      </button>
+                      <button
+                        type="button"
+                        class="icon-btn icon-btn--sm"
+                        (click)="inspectEntry(row.kind + ' (' + row.name + ')', row.raw)"
+                        pTooltip="Inspect Raw JSON"
+                        tooltipPosition="left"
+                      >
+                        <i class="pi pi-eye"></i>
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="7" class="empty-table-cell">
+                    @if (logsService.automationLoading()) {
+                      <i class="pi pi-spin pi-spinner"></i> Loading workflow executions &amp; trigger invocations...
+                    } @else {
+                      No workflow executions or event trigger invocations found yet on this tenant.
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <div class="pagination-bar">
+          <div class="pagination-info">
+            Showing
+            <strong>{{ filteredAutomationEntries().length === 0 ? 0 : (Math.min(autoCurrentPage(), autoTotalPages()) - 1) * autoPageSize() + 1 }}</strong>
+            -
+            <strong>{{ Math.min(Math.min(autoCurrentPage(), autoTotalPages()) * autoPageSize(), filteredAutomationEntries().length) }}</strong>
+            of <strong>{{ filteredAutomationEntries().length | number }}</strong> entries
+          </div>
+
+          <div class="pagination-controls">
+            <button
+              type="button"
+              class="icon-btn"
+              (click)="autoCurrentPage.set(Math.max(1, autoCurrentPage() - 1))"
+              [disabled]="autoCurrentPage() <= 1"
+            >
+              <i class="pi pi-chevron-left"></i>
+            </button>
+            <span class="font-mono">Page {{ autoCurrentPage() }} / {{ autoTotalPages() }}</span>
+            <button
+              type="button"
+              class="icon-btn"
+              (click)="autoCurrentPage.set(Math.min(autoTotalPages(), autoCurrentPage() + 1))"
+              [disabled]="autoCurrentPage() >= autoTotalPages()"
+            >
+              <i class="pi pi-chevron-right"></i>
+            </button>
+          </div>
+        </div>
+      </section>
+    }
+
+    <!-- ================================================================== -->
+    <!-- TAB 5: PER-IDENTITY HISTORICAL EVENTS                              -->
+    <!-- ================================================================== -->
+    @if (activeTab() === 'identity') {
+      <section class="control-card">
+        <div class="control-row">
+          <div class="control-group control-group--lg">
+            <label class="control-label">Select Identity ({{ logsService.identityOptions().length }} loaded)</label>
+            <div class="tl-dropdown-container" (click)="$event.stopPropagation()">
+              <button
+                type="button"
+                class="tl-dropdown-trigger"
+                [class.tl-dropdown-trigger--open]="openDropdownKey() === 'id-picker'"
+                (click)="toggleDropdown('id-picker', $event)"
+              >
+                <span class="tl-dropdown-trigger__left">
+                  <i class="pi pi-user tl-dropdown-trigger__icon"></i>
+                  @if (logsService.selectedIdentity(); as selId) {
+                    <span class="tl-dropdown-trigger__name">{{ selId.name }}</span>
+                    @if (selId.alias) {
+                      <span class="tl-badge-muted font-mono">{{ selId.alias }}</span>
+                    }
+                  } @else {
+                    <span class="tl-dropdown-trigger__placeholder">-- Select or search an identity --</span>
+                  }
+                </span>
+                <i class="pi pi-chevron-down tl-dropdown-trigger__chevron" [class.tl-dropdown-trigger__chevron--up]="openDropdownKey() === 'id-picker'"></i>
+              </button>
+
+              @if (openDropdownKey() === 'id-picker') {
+                <div class="tl-dropdown-menu tl-dropdown-menu--wide" (click)="$event.stopPropagation()">
+                  <div class="tl-dropdown-search">
+                    <i class="pi pi-search"></i>
+                    <input
+                      type="text"
+                      class="tl-dropdown-input"
+                      placeholder="Search identity name, alias, email (Enter)..."
+                      [ngModel]="identitySearchInput()"
+                      (ngModelChange)="identitySearchInput.set($event)"
+                      (keydown.enter)="runIdentitySearch()"
+                    />
+                    <button type="button" class="mini-clear-btn" (click)="runIdentitySearch()">Find</button>
+                  </div>
+                  <div class="tl-dropdown-list">
+                    @for (idOpt of logsService.identityOptions(); track idOpt.id) {
+                      <button
+                        type="button"
+                        class="tl-dropdown-item"
+                        [class.tl-dropdown-item--selected]="logsService.selectedIdentity()?.id === idOpt.id"
+                        (click)="selectIdentityForHistory(idOpt)"
+                      >
+                        <span class="tl-dropdown-item__name">{{ idOpt.name }}</span>
+                        <span class="tl-dropdown-item__right">
+                          @if (idOpt.lifecycleState) {
+                            <span class="tl-badge-muted">{{ idOpt.lifecycleState }}</span>
+                          }
+                          @if (idOpt.alias) {
+                            <span class="tl-badge-accent font-mono">{{ idOpt.alias }}</span>
+                          }
+                        </span>
+                      </button>
+                    } @empty {
+                      <div class="tl-dropdown-empty">No identities matched. Press Find to search tenant.</div>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+
+          <div class="control-group control-group--sm">
+            <label class="control-label">Event Type</label>
+            <div class="tl-dropdown-container" (click)="$event.stopPropagation()">
+              <button
+                type="button"
+                class="tl-dropdown-trigger"
+                [class.tl-dropdown-trigger--open]="openDropdownKey() === 'id-evtype'"
+                (click)="toggleDropdown('id-evtype', $event)"
+              >
+                <span class="tl-dropdown-trigger__name">{{ optionLabel(identityEventTypeOptions(), identityEventTypeFilter()) }}</span>
+                <i class="pi pi-chevron-down tl-dropdown-trigger__chevron" [class.tl-dropdown-trigger__chevron--up]="openDropdownKey() === 'id-evtype'"></i>
+              </button>
+              @if (openDropdownKey() === 'id-evtype') {
+                <div class="tl-dropdown-menu" (click)="$event.stopPropagation()">
+                  <div class="tl-dropdown-list">
+                    @for (opt of identityEventTypeOptions(); track opt.value) {
+                      <button
+                        type="button"
+                        class="tl-dropdown-item"
+                        [class.tl-dropdown-item--selected]="identityEventTypeFilter() === opt.value"
+                        (click)="identityEventTypeFilter.set(opt.value); closeDropdowns()"
+                      >
+                        <span class="tl-dropdown-item__name">{{ opt.label }}</span>
+                        @if (identityEventTypeFilter() === opt.value) {
+                          <i class="pi pi-check tl-check-icon"></i>
+                        }
+                      </button>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+
+          <div class="control-group control-group--actions">
+            <button
+              type="button"
+              class="primary-run-btn"
+              (click)="logsService.selectedIdentity() && logsService.loadIdentityHistoryEvents(logsService.selectedIdentity()!)"
+              [disabled]="!logsService.selectedIdentity() || logsService.identityEventsLoading()"
+            >
+              <i class="pi" [class.pi-spin]="logsService.identityEventsLoading()" [class.pi-spinner]="logsService.identityEventsLoading()" [class.pi-refresh]="!logsService.identityEventsLoading()"></i>
+              <span>Reload Events</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="sub-filter-row">
+          <div class="input-icon-wrap input-icon-wrap--search">
+            <i class="pi pi-search"></i>
+            <input
+              type="text"
+              class="ctrl-input"
+              placeholder="Filter identity events by source, entitlement, attribute..."
+              [ngModel]="identityEventsSearch()"
+              (ngModelChange)="identityEventsSearch.set($event)"
+            />
+          </div>
+          <button
+            type="button"
+            class="mini-clear-btn"
+            (click)="identityEventTypeFilter.set('ALL'); identityEventsSearch.set('')"
+          >
+            <i class="pi pi-filter-slash"></i>
+            Reset
+          </button>
+        </div>
+
+        @if (logsService.identityEventsError(); as idErr) {
+          <div class="inline-alert inline-alert--error">
+            <i class="pi pi-times-circle"></i>
+            <span>{{ idErr }}</span>
+          </div>
+        }
+      </section>
+
+      <section class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Historical Events</div>
+          <div class="kpi-value font-mono">{{ identitySummary().total | number }}</div>
+          <div class="kpi-sub">
+            @if (logsService.identityEventsLastFetchedAt()) {
+              Updated {{ logsService.identityEventsLastFetchedAt() }}
+            } @else {
+              GET /beta/historical-identities/&#123;id&#125;/events
+            }
+          </div>
+        </div>
+        <div class="kpi-card kpi-card--accent">
+          <div class="kpi-label">Sources Touched</div>
+          <div class="kpi-value font-mono">{{ identitySummary().sourcesCount | number }}</div>
+          <div class="kpi-sub">{{ identitySummary().typesCount }} event type(s)</div>
+        </div>
+        <div class="kpi-card kpi-card--warn">
+          <div class="kpi-label">Removals / Failures</div>
+          <div class="kpi-value font-mono">{{ identitySummary().changesOrRemovals | number }}</div>
+          <div class="kpi-sub">Revocations or errors</div>
+        </div>
+      </section>
+
+      <section class="table-card">
+        <div class="table-wrap">
+          <table class="logs-table">
+            <thead>
+              <tr>
+                <th>Timestamp</th>
+                <th>Event Type</th>
+                <th>Source / Item Type</th>
+                <th>Attribute / Value</th>
+                <th>Summary</th>
+                <th class="col-actions">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of pagedIdentityEvents(); track row.id) {
+                <tr [class.row-error]="row.level === 'ERROR'" [class.row-warn]="row.level === 'WARN'">
+                  <td class="col-ts font-mono">{{ formatTimestamp(row.timestamp) }}</td>
+                  <td>
+                    <span class="level-badge" [ngClass]="'level-badge--' + row.level.toLowerCase()">
+                      {{ row.eventType }}
+                    </span>
+                  </td>
+                  <td>
+                    <div class="cell-stack">
+                      <span class="cell-primary">{{ row.sourceName }}</span>
+                      @if (row.accessItemType) {
+                        <span class="cmd-chip font-mono">{{ row.accessItemType }}</span>
+                      }
+                    </div>
+                  </td>
+                  <td>
+                    <div class="cell-stack">
+                      <span class="cell-primary font-mono">{{ row.attribute || '-' }}</span>
+                      @if (row.value) {
+                        <span class="cell-sub font-mono">{{ row.value }}</span>
+                      }
+                    </div>
+                  </td>
+                  <td class="col-msg">
+                    <div class="msg-preview" [title]="row.summary">{{ row.summary }}</div>
+                  </td>
+                  <td class="col-actions">
+                    <div class="action-btn-pair">
+                      <button
+                        type="button"
+                        class="icon-btn icon-btn--sm"
+                        (click)="pivotToUnified('', row.timestamp)"
+                        pTooltip="Correlate ±2 min window in All Logs"
+                        tooltipPosition="left"
+                      >
+                        <i class="pi pi-compass"></i>
+                      </button>
+                      <button
+                        type="button"
+                        class="icon-btn icon-btn--sm"
+                        (click)="inspectEntry('Identity Event (' + row.eventType + ')', row.raw)"
+                        pTooltip="Inspect Raw JSON"
+                        tooltipPosition="left"
+                      >
+                        <i class="pi pi-eye"></i>
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="6" class="empty-table-cell">
+                    @if (logsService.identityEventsLoading()) {
+                      <i class="pi pi-spin pi-spinner"></i> Loading historical events for identity...
+                    } @else {
+                      Select an identity above to inspect its full historical event log.
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <div class="pagination-bar">
+          <div class="pagination-info">
+            Showing
+            <strong>{{ filteredIdentityEvents().length === 0 ? 0 : (Math.min(identityCurrentPage(), identityTotalPages()) - 1) * identityPageSize() + 1 }}</strong>
+            -
+            <strong>{{ Math.min(Math.min(identityCurrentPage(), identityTotalPages()) * identityPageSize(), filteredIdentityEvents().length) }}</strong>
+            of <strong>{{ filteredIdentityEvents().length | number }}</strong> entries
+          </div>
+
+          <div class="pagination-controls">
+            <button
+              type="button"
+              class="icon-btn"
+              (click)="identityCurrentPage.set(Math.max(1, identityCurrentPage() - 1))"
+              [disabled]="identityCurrentPage() <= 1"
+            >
+              <i class="pi pi-chevron-left"></i>
+            </button>
+            <span class="font-mono">Page {{ identityCurrentPage() }} / {{ identityTotalPages() }}</span>
+            <button
+              type="button"
+              class="icon-btn"
+              (click)="identityCurrentPage.set(Math.min(identityTotalPages(), identityCurrentPage() + 1))"
+              [disabled]="identityCurrentPage() >= identityTotalPages()"
+            >
+              <i class="pi pi-chevron-right"></i>
+            </button>
+          </div>
+        </div>
+      </section>
+    }
+
+    <!-- ================================================================== -->
+    <!-- TAB 6: VA HEALTH, PROCESSES & SNAPSHOT CHANGE LOGS                 -->
+    <!-- ================================================================== -->
+    @if (activeTab() === 'va-health') {
+      <section class="control-card">
+        <div class="control-row">
+          <div class="control-group control-group--sm">
+            <label class="control-label">Cluster</label>
+            <div class="tl-dropdown-container" (click)="$event.stopPropagation()">
+              <button
+                type="button"
+                class="tl-dropdown-trigger"
+                [class.tl-dropdown-trigger--open]="openDropdownKey() === 'vh-cl'"
+                (click)="toggleDropdown('vh-cl', $event)"
+              >
+                <span class="tl-dropdown-trigger__name">{{ optionLabel(vaHealthClusterOptions(), vaHealthClusterFilter()) }}</span>
+                <i class="pi pi-chevron-down tl-dropdown-trigger__chevron" [class.tl-dropdown-trigger__chevron--up]="openDropdownKey() === 'vh-cl'"></i>
+              </button>
+              @if (openDropdownKey() === 'vh-cl') {
+                <div class="tl-dropdown-menu" (click)="$event.stopPropagation()">
+                  <div class="tl-dropdown-list">
+                    @for (opt of vaHealthClusterOptions(); track opt.value) {
+                      <button
+                        type="button"
+                        class="tl-dropdown-item"
+                        [class.tl-dropdown-item--selected]="vaHealthClusterFilter() === opt.value"
+                        (click)="vaHealthClusterFilter.set(opt.value); closeDropdowns()"
+                      >
+                        <span class="tl-dropdown-item__name">{{ opt.label }}</span>
+                        @if (vaHealthClusterFilter() === opt.value) {
+                          <i class="pi pi-check tl-check-icon"></i>
+                        }
+                      </button>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+
+          <div class="control-group control-group--sm">
+            <label class="control-label">Category</label>
+            <div class="tl-dropdown-container" (click)="$event.stopPropagation()">
+              <button
+                type="button"
+                class="tl-dropdown-trigger"
+                [class.tl-dropdown-trigger--open]="openDropdownKey() === 'vh-cat'"
+                (click)="toggleDropdown('vh-cat', $event)"
+              >
+                <span class="tl-dropdown-trigger__name">{{ optionLabel(vaHealthCategoryOptions, vaHealthCategoryFilter()) }}</span>
+                <i class="pi pi-chevron-down tl-dropdown-trigger__chevron" [class.tl-dropdown-trigger__chevron--up]="openDropdownKey() === 'vh-cat'"></i>
+              </button>
+              @if (openDropdownKey() === 'vh-cat') {
+                <div class="tl-dropdown-menu" (click)="$event.stopPropagation()">
+                  <div class="tl-dropdown-list">
+                    @for (opt of vaHealthCategoryOptions; track opt.value) {
+                      <button
+                        type="button"
+                        class="tl-dropdown-item"
+                        [class.tl-dropdown-item--selected]="vaHealthCategoryFilter() === opt.value"
+                        (click)="vaHealthCategoryFilter.set(opt.value); closeDropdowns()"
+                      >
+                        <span class="tl-dropdown-item__name">{{ opt.label }}</span>
+                        @if (vaHealthCategoryFilter() === opt.value) {
+                          <i class="pi pi-check tl-check-icon"></i>
+                        }
+                      </button>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+
+          <div class="control-group control-group--sm">
+            <label class="control-label">Severity</label>
+            <div class="tl-dropdown-container" (click)="$event.stopPropagation()">
+              <button
+                type="button"
+                class="tl-dropdown-trigger"
+                [class.tl-dropdown-trigger--open]="openDropdownKey() === 'vh-sev'"
+                (click)="toggleDropdown('vh-sev', $event)"
+              >
+                <span class="tl-dropdown-trigger__name">{{ optionLabel(cloudSeverityOptions, vaHealthSeverityFilter()) }}</span>
+                <i class="pi pi-chevron-down tl-dropdown-trigger__chevron" [class.tl-dropdown-trigger__chevron--up]="openDropdownKey() === 'vh-sev'"></i>
+              </button>
+              @if (openDropdownKey() === 'vh-sev') {
+                <div class="tl-dropdown-menu" (click)="$event.stopPropagation()">
+                  <div class="tl-dropdown-list">
+                    @for (opt of cloudSeverityOptions; track opt.value) {
+                      <button
+                        type="button"
+                        class="tl-dropdown-item"
+                        [class.tl-dropdown-item--selected]="vaHealthSeverityFilter() === opt.value"
+                        (click)="vaHealthSeverityFilter.set(opt.value); closeDropdowns()"
+                      >
+                        <span class="tl-dropdown-item__name">{{ opt.label }}</span>
+                        @if (vaHealthSeverityFilter() === opt.value) {
+                          <i class="pi pi-check tl-check-icon"></i>
+                        }
+                      </button>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+
+          <div class="control-group control-group--actions">
+            <button
+              type="button"
+              class="primary-run-btn"
+              (click)="logsService.loadSourcesAndClusters(true)"
+              [disabled]="logsService.loadingMeta()"
+            >
+              <i class="pi" [class.pi-spin]="logsService.loadingMeta()" [class.pi-spinner]="logsService.loadingMeta()" [class.pi-refresh]="!logsService.loadingMeta()"></i>
+              <span>Poll VA Statuses</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="sub-filter-row">
+          <div class="input-icon-wrap input-icon-wrap--search">
+            <i class="pi pi-search"></i>
+            <input
+              type="text"
+              class="ctrl-input"
+              placeholder="Search VA IP, cluster, process (ccg, charon, va_agent)..."
+              [ngModel]="vaHealthSearch()"
+              (ngModelChange)="vaHealthSearch.set($event)"
+            />
+          </div>
+
+          <button
+            type="button"
+            class="mini-clear-btn"
+            (click)="vaHealthClusterFilter.set('ALL'); vaHealthCategoryFilter.set('ALL'); vaHealthSeverityFilter.set('ALL'); vaHealthSearch.set('')"
+          >
+            <i class="pi pi-filter-slash"></i>
+            Reset
+          </button>
+        </div>
+      </section>
+
+      <section class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">VA Diagnostic Signals</div>
+          <div class="kpi-value font-mono">{{ vaHealthSummary().total | number }}</div>
+          <div class="kpi-sub">
+            @if (logsService.vaHealthLastFetchedAt()) {
+              Polled {{ logsService.vaHealthLastFetchedAt() }}
+            } @else {
+              /managed-clients/v1/&#123;id&#125;/status?type=VA
+            }
+          </div>
+        </div>
+        <button
+          type="button"
+          class="kpi-card kpi-card--danger kpi-card--clickable"
+          [class.kpi-card--active]="vaHealthSeverityFilter() === 'ERROR'"
+          [attr.aria-pressed]="vaHealthSeverityFilter() === 'ERROR'"
+          (click)="toggleVaHealthErrorsOnly()"
+          pTooltip="Click to toggle showing only VA health errors"
+          tooltipPosition="bottom"
+        >
+          <div class="kpi-label">Errors</div>
+          <div class="kpi-value font-mono">{{ vaHealthSummary().errorCount | number }}</div>
+          <div class="kpi-sub">
+            {{ vaHealthSeverityFilter() === 'ERROR' ? 'Filtering errors only · click to clear' : 'Unhealthy indicators or offline · click to filter' }}
+          </div>
+        </button>
+        <div class="kpi-card kpi-card--warn">
+          <div class="kpi-label">Warnings &amp; Changes</div>
+          <div class="kpi-value font-mono">{{ vaHealthSummary().warnCount }} / {{ vaHealthSummary().changeCount }}</div>
+          <div class="kpi-sub">Snapshot diffs detected on poll</div>
+        </div>
+        <div class="kpi-card kpi-card--accent">
+          <div class="kpi-label">Monitored VAs</div>
+          <div class="kpi-value font-mono">{{ vaHealthSummary().vaCount }}</div>
+          <div class="kpi-sub">Across {{ logsService.clusters().length }} cluster(s)</div>
+        </div>
+      </section>
+
+      <section class="table-card">
+        <div class="table-wrap">
+          <table class="logs-table">
+            <thead>
+              <tr>
+                <th>Last Seen</th>
+                <th>Level</th>
+                <th>Category</th>
+                <th>Cluster / VA IP</th>
+                <th>Component</th>
+                <th>Status / Details</th>
+                <th class="col-actions">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of pagedVaHealthEntries(); track row.id) {
+                <tr [class.row-error]="row.level === 'ERROR'" [class.row-warn]="row.level === 'WARN'">
+                  <td class="col-ts font-mono">{{ formatTimestamp(row.timestamp) }}</td>
+                  <td>
+                    <span class="level-badge" [ngClass]="'level-badge--' + row.level.toLowerCase()">
+                      {{ row.status }}
+                    </span>
+                  </td>
+                  <td>
+                    <span class="cmd-chip font-mono">{{ row.category }}</span>
+                  </td>
+                  <td>
+                    <div class="cell-stack">
+                      <span class="cell-primary">{{ row.clusterName }}</span>
+                      <span class="cell-sub font-mono">{{ row.vaIp }}</span>
+                    </div>
+                  </td>
+                  <td class="col-ts font-mono">{{ row.component }}</td>
+                  <td class="col-msg">
+                    <div class="msg-preview" [title]="row.summary">{{ row.summary }}</div>
+                  </td>
+                  <td class="col-actions">
+                    <div class="action-btn-pair">
+                      <button
+                        type="button"
+                        class="icon-btn icon-btn--sm"
+                        (click)="pivotToUnified('', row.timestamp)"
+                        pTooltip="Correlate ±2 min window in All Logs"
+                        tooltipPosition="left"
+                      >
+                        <i class="pi pi-compass"></i>
+                      </button>
+                      <button
+                        type="button"
+                        class="icon-btn icon-btn--sm"
+                        (click)="inspectEntry('VA Diagnostic (' + row.vaIp + ' · ' + row.component + ')', row.raw)"
+                        pTooltip="Inspect Raw JSON"
+                        tooltipPosition="left"
+                      >
+                        <i class="pi pi-eye"></i>
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="7" class="empty-table-cell">No VA health diagnostic records matched your filters.</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <div class="pagination-bar">
+          <div class="pagination-info">
+            Showing
+            <strong>{{ filteredVaHealthEntries().length === 0 ? 0 : (Math.min(vaHealthCurrentPage(), vaHealthTotalPages()) - 1) * vaHealthPageSize() + 1 }}</strong>
+            -
+            <strong>{{ Math.min(Math.min(vaHealthCurrentPage(), vaHealthTotalPages()) * vaHealthPageSize(), filteredVaHealthEntries().length) }}</strong>
+            of <strong>{{ filteredVaHealthEntries().length | number }}</strong> entries
+          </div>
+
+          <div class="pagination-controls">
+            <button
+              type="button"
+              class="icon-btn"
+              (click)="vaHealthCurrentPage.set(Math.max(1, vaHealthCurrentPage() - 1))"
+              [disabled]="vaHealthCurrentPage() <= 1"
+            >
+              <i class="pi pi-chevron-left"></i>
+            </button>
+            <span class="font-mono">Page {{ vaHealthCurrentPage() }} / {{ vaHealthTotalPages() }}</span>
+            <button
+              type="button"
+              class="icon-btn"
+              (click)="vaHealthCurrentPage.set(Math.min(vaHealthTotalPages(), vaHealthCurrentPage() + 1))"
+              [disabled]="vaHealthCurrentPage() >= vaHealthTotalPages()"
+            >
+              <i class="pi pi-chevron-right"></i>
+            </button>
+          </div>
+        </div>
+      </section>
+    }
+
+    <!-- ================================================================== -->
+    <!-- TAB 7: UNIFIED CORRELATED TIMELINE (ALL 6 LIVE STREAMS)            -->
+    <!-- ================================================================== -->
+    @if (activeTab() === 'unified') {
+      <section class="control-card">
+        <div class="sub-filter-row">
+          <div class="level-pills">
+            <span class="control-label">Origins:</span>
+            <button type="button" class="pill-btn" [class.pill-btn--active]="unifiedOrigins().includes('audit')" (click)="toggleUnifiedOrigin('audit')">
+              SEARCH ({{ logsService.auditEvents().length }})
+            </button>
+            <button type="button" class="pill-btn" [class.pill-btn--active]="unifiedOrigins().includes('saas')" (click)="toggleUnifiedOrigin('saas')">
+              SAAS ({{ logsService.saasLogs().length }})
+            </button>
+            <button type="button" class="pill-btn" [class.pill-btn--active]="unifiedOrigins().includes('cloud')" (click)="toggleUnifiedOrigin('cloud')">
+              CLOUD ({{ logsService.cloudEntries().length }})
+            </button>
+            <button type="button" class="pill-btn" [class.pill-btn--active]="unifiedOrigins().includes('automation')" (click)="toggleUnifiedOrigin('automation')">
+              WORKFLOW ({{ logsService.automationEntries().length }})
+            </button>
+            <button
+              type="button"
+              class="pill-btn"
+              [class.pill-btn--active]="unifiedOrigins().includes('identity')"
+              (click)="toggleUnifiedOrigin('identity')"
+              pTooltip="Per-identity history — select an identity in Identity History tab to include its events"
+              tooltipPosition="bottom"
+            >
+              IDENTITY ({{ logsService.identityEvents().length }})
+            </button>
+            <button
+              type="button"
+              class="pill-btn"
+              [class.pill-btn--active]="unifiedOrigins().includes('va-health')"
+              (click)="toggleUnifiedOrigin('va-health')"
+              pTooltip="Toggle VA node & process heartbeat snapshots in All Logs"
+              tooltipPosition="bottom"
+            >
+              VA HEALTH ({{ logsService.vaHealthEntries().length }})
+            </button>
+          </div>
+
+          <div class="btn-cluster control-group--actions">
+            <button
+              type="button"
+              class="secondary-action-btn"
+              [class.secondary-action-btn--live]="unifiedLiveTail()"
+              (click)="toggleUnifiedLiveTail()"
+              pTooltip="Auto-poll Search, SaaS, Cloud Tasks, Workflows, Triggers, and selected Identity every 10s"
+              tooltipPosition="bottom"
+            >
+              <i
+                class="pi"
+                [class.pi-spin]="unifiedLiveTail()"
+                [class.pi-sync]="unifiedLiveTail()"
+                [class.pi-bolt]="!unifiedLiveTail()"
+              ></i>
+              <span>{{ unifiedLiveTail() ? 'Live Tail ON (10s)' : 'Live Tail' }}</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="sub-filter-row">
+          <div class="control-group control-group--sm">
+            <div class="tl-dropdown-container" (click)="$event.stopPropagation()">
+              <button
+                type="button"
+                class="tl-dropdown-trigger"
+                [class.tl-dropdown-trigger--open]="openDropdownKey() === 'uni-cl'"
+                (click)="toggleDropdown('uni-cl', $event)"
+              >
+                <span class="tl-dropdown-trigger__name">{{ optionLabel(unifiedClusterOptions(), unifiedClusterFilter()) }}</span>
+                <i class="pi pi-chevron-down tl-dropdown-trigger__chevron" [class.tl-dropdown-trigger__chevron--up]="openDropdownKey() === 'uni-cl'"></i>
+              </button>
+              @if (openDropdownKey() === 'uni-cl') {
+                <div class="tl-dropdown-menu" (click)="$event.stopPropagation()">
+                  <div class="tl-dropdown-list">
+                    @for (opt of unifiedClusterOptions(); track opt.value) {
+                      <button
+                        type="button"
+                        class="tl-dropdown-item"
+                        [class.tl-dropdown-item--selected]="unifiedClusterFilter() === opt.value"
+                        (click)="unifiedClusterFilter.set(opt.value); closeDropdowns()"
+                      >
+                        <span class="tl-dropdown-item__name">{{ opt.label }}</span>
+                        @if (unifiedClusterFilter() === opt.value) {
+                          <i class="pi pi-check tl-check-icon"></i>
+                        }
+                      </button>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+
+          <div class="control-group control-group--sm">
+            <div class="tl-dropdown-container" (click)="$event.stopPropagation()">
+              <button
+                type="button"
+                class="tl-dropdown-trigger"
+                [class.tl-dropdown-trigger--open]="openDropdownKey() === 'uni-va'"
+                (click)="toggleDropdown('uni-va', $event)"
+              >
+                <span class="tl-dropdown-trigger__name">{{ optionLabel(unifiedVaOptions(), unifiedVaFilter()) }}</span>
+                <i class="pi pi-chevron-down tl-dropdown-trigger__chevron" [class.tl-dropdown-trigger__chevron--up]="openDropdownKey() === 'uni-va'"></i>
+              </button>
+              @if (openDropdownKey() === 'uni-va') {
+                <div class="tl-dropdown-menu" (click)="$event.stopPropagation()">
+                  <div class="tl-dropdown-list">
+                    @for (opt of unifiedVaOptions(); track opt.value) {
+                      <button
+                        type="button"
+                        class="tl-dropdown-item"
+                        [class.tl-dropdown-item--selected]="unifiedVaFilter() === opt.value"
+                        (click)="unifiedVaFilter.set(opt.value); closeDropdowns()"
+                      >
+                        <span class="tl-dropdown-item__name font-mono">{{ opt.label }}</span>
+                        @if (unifiedVaFilter() === opt.value) {
+                          <i class="pi pi-check tl-check-icon"></i>
+                        }
+                      </button>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+
+          <div class="control-group control-group--xs">
+            <div class="tl-dropdown-container" (click)="$event.stopPropagation()">
+              <button
+                type="button"
+                class="tl-dropdown-trigger"
+                [class.tl-dropdown-trigger--open]="openDropdownKey() === 'uni-lvl'"
+                (click)="toggleDropdown('uni-lvl', $event)"
+              >
+                <span>{{ optionLabel(unifiedLevelOptions, unifiedLevelFilter()) }}</span>
+                <i class="pi pi-chevron-down tl-dropdown-trigger__chevron" [class.tl-dropdown-trigger__chevron--up]="openDropdownKey() === 'uni-lvl'"></i>
+              </button>
+              @if (openDropdownKey() === 'uni-lvl') {
+                <div class="tl-dropdown-menu" (click)="$event.stopPropagation()">
+                  <div class="tl-dropdown-list">
+                    @for (opt of unifiedLevelOptions; track opt.value) {
+                      <button
+                        type="button"
+                        class="tl-dropdown-item"
+                        [class.tl-dropdown-item--selected]="unifiedLevelFilter() === opt.value"
+                        (click)="unifiedLevelFilter.set(opt.value); closeDropdowns()"
+                      >
+                        <span>{{ opt.label }}</span>
+                        @if (unifiedLevelFilter() === opt.value) {
+                          <i class="pi pi-check tl-check-icon"></i>
+                        }
+                      </button>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+
+          <div class="input-icon-wrap">
+            <i class="pi pi-hashtag"></i>
+            <input
+              type="text"
+              class="ctrl-input font-mono"
+              placeholder="Correlate requestId / tracking..."
+              [ngModel]="unifiedRequestId()"
+              (ngModelChange)="unifiedRequestId.set($event)"
+            />
+          </div>
+
+          <div class="input-icon-wrap input-icon-wrap--search">
+            <i class="pi pi-search"></i>
+            <input
+              type="text"
+              class="ctrl-input"
+              placeholder="Search across all streams..."
+              [ngModel]="unifiedSearch()"
+              (ngModelChange)="unifiedSearch.set($event)"
+            />
+          </div>
+
+          <button type="button" class="mini-clear-btn" (click)="clearUnifiedFilters()">
+            <i class="pi pi-filter-slash"></i>
+            Reset
+          </button>
+        </div>
+
+        @if (unifiedWindowCenterMs(); as winMs) {
+          <div class="inline-alert inline-alert--info">
+            <i class="pi pi-clock"></i>
+            <span>Correlating events within <strong>±2 minutes</strong> of <code class="font-mono">{{ formatWindowCenter(winMs) }}</code></span>
+            <button type="button" class="mini-clear-btn" (click)="unifiedWindowCenterMs.set(null)">
+              <i class="pi pi-times"></i>
+              Clear Window
+            </button>
+          </div>
+        }
+      </section>
+
+      <section class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">All Logs Entries</div>
+          <div class="kpi-value font-mono">{{ unifiedSummary().total | number }}</div>
+          <div class="kpi-sub">UTC correlated across {{ unifiedSummary().activeOriginCount }} origin(s)</div>
+        </div>
+        <div class="kpi-card kpi-card--accent">
+          <div class="kpi-label">Distinct Targets / Sources</div>
+          <div class="kpi-value font-mono">{{ unifiedSummary().sourceCount | number }}</div>
+          <div class="kpi-sub">Search + SaaS + Cloud + Workflows + Identity + VA</div>
+        </div>
+        <button
+          type="button"
+          class="kpi-card kpi-card--danger kpi-card--clickable"
+          [class.kpi-card--active]="unifiedLevelFilter() === 'ERROR'"
+          [attr.aria-pressed]="unifiedLevelFilter() === 'ERROR'"
+          (click)="toggleUnifiedErrorsOnly()"
+          pTooltip="Click to toggle showing only ERROR / FATAL events across streams"
+          tooltipPosition="bottom"
+        >
+          <div class="kpi-label">Errors</div>
+          <div class="kpi-value font-mono">{{ unifiedSummary().errorCount | number }}</div>
+          <div class="kpi-sub">
+            {{ unifiedLevelFilter() === 'ERROR' ? 'Filtering errors only · click to clear' : 'ERROR / FATAL events · click to filter' }}
+          </div>
+        </button>
+      </section>
+
+      <section class="table-card">
+        <div class="table-wrap">
+          <table class="logs-table">
+            <thead>
+              <tr>
+                <th>Timestamp</th>
+                <th>Origin</th>
+                <th>Level</th>
+                <th>Cluster / Actor</th>
+                <th>Source / Logger</th>
+                <th>Request / Tracking</th>
+                <th>Message</th>
+                <th class="col-actions">Inspect</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of pagedUnifiedEntries(); track row.id) {
+                <tr [class.row-error]="row.level === 'ERROR' || row.level === 'FATAL'" [class.row-warn]="row.level === 'WARN'">
+                  <td class="col-ts font-mono">{{ formatTimestamp(row.timestamp) }}</td>
+                  <td>
+                    <span class="origin-badge" [ngClass]="'origin-badge--' + row.origin">
+                      {{ row.origin === 'audit' ? 'SEARCH' : row.origin.toUpperCase() }}
+                    </span>
+                  </td>
+                  <td>
+                    <span class="level-badge" [ngClass]="'level-badge--' + row.level.toLowerCase()">
+                      {{ row.level }}
+                    </span>
+                  </td>
+                  <td>
+                    <div class="cell-stack">
+                      <span class="cell-primary">{{ row.clusterName }}</span>
+                      <span class="cell-sub font-mono">{{ row.vaHost }}</span>
+                    </div>
+                  </td>
+                  <td>
+                    <div class="cell-stack">
+                      <span class="cell-primary">{{ row.sourceName }}</span>
+                      <span class="cell-sub font-mono">{{ shortLogger(row.eventOrLogger) }}</span>
+                    </div>
+                  </td>
+                  <td>
+                    @if (row.requestId) {
+                      <button
+                        type="button"
+                        class="req-chip font-mono"
+                        (click)="unifiedRequestId.set(row.requestId); unifiedWindowCenterMs.set(null)"
+                        pTooltip="Isolate this ID across all origins"
+                      >
+                        {{ row.requestId.slice(0, 12) }}...
+                      </button>
+                    } @else {
+                      <span class="cell-sub">-</span>
+                    }
+                  </td>
+                  <td class="col-msg">
+                    <div class="msg-preview" [title]="row.message">{{ row.message }}</div>
+                    @if (row.stackTrace) {
+                      <span class="stack-badge font-mono">+ Details / Stack</span>
+                    }
+                  </td>
+                  <td class="col-actions">
+                    <button
+                      type="button"
+                      class="icon-btn icon-btn--sm"
+                      (click)="inspectUnifiedEntry(row)"
+                      pTooltip="Inspect Raw JSON"
+                      tooltipPosition="left"
+                    >
+                      <i class="pi pi-eye"></i>
+                    </button>
+                  </td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="8" class="empty-table-cell">
+                    No entries matched your filters in All Logs.
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <div class="pagination-bar">
+          <div class="pagination-info">
+            Showing
+            <strong>{{ filteredUnifiedEntries().length === 0 ? 0 : (Math.min(unifiedCurrentPage(), unifiedTotalPages()) - 1) * unifiedPageSize() + 1 }}</strong>
+            -
+            <strong>{{ Math.min(Math.min(unifiedCurrentPage(), unifiedTotalPages()) * unifiedPageSize(), filteredUnifiedEntries().length) }}</strong>
+            of <strong>{{ filteredUnifiedEntries().length | number }}</strong> entries
+          </div>
+
+          <div class="pagination-controls">
+            <div class="tl-dropdown-container tl-dropdown-container--compact" (click)="$event.stopPropagation()">
+              <button
+                type="button"
+                class="tl-dropdown-trigger tl-dropdown-trigger--compact"
+                [class.tl-dropdown-trigger--open]="openDropdownKey() === 'uni-pagesize'"
+                (click)="toggleDropdown('uni-pagesize', $event)"
+              >
+                <span class="font-mono">{{ unifiedPageSize() }} / page</span>
+                <i class="pi pi-chevron-down tl-dropdown-trigger__chevron" [class.tl-dropdown-trigger__chevron--up]="openDropdownKey() === 'uni-pagesize'"></i>
+              </button>
+              @if (openDropdownKey() === 'uni-pagesize') {
+                <div class="tl-dropdown-menu tl-dropdown-menu--up tl-dropdown-menu--compact" (click)="$event.stopPropagation()">
+                  <div class="tl-dropdown-list">
+                    @for (sz of pageSizeOptions; track sz) {
+                      <button
+                        type="button"
+                        class="tl-dropdown-item"
+                        [class.tl-dropdown-item--selected]="unifiedPageSize() === sz"
+                        (click)="unifiedPageSize.set(sz); closeDropdowns()"
+                      >
+                        <span class="font-mono">{{ sz }} / page</span>
+                        @if (unifiedPageSize() === sz) {
+                          <i class="pi pi-check tl-check-icon"></i>
+                        }
+                      </button>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+
+            <button
+              type="button"
+              class="icon-btn"
+              (click)="unifiedCurrentPage.set(Math.max(1, unifiedCurrentPage() - 1))"
+              [disabled]="unifiedCurrentPage() <= 1"
+            >
+              <i class="pi pi-chevron-left"></i>
+            </button>
+            <span class="font-mono">Page {{ unifiedCurrentPage() }} / {{ unifiedTotalPages() }}</span>
+            <button
+              type="button"
+              class="icon-btn"
+              (click)="unifiedCurrentPage.set(Math.min(unifiedTotalPages(), unifiedCurrentPage() + 1))"
+              [disabled]="unifiedCurrentPage() >= unifiedTotalPages()"
+            >
+              <i class="pi pi-chevron-right"></i>
+            </button>
+          </div>
+        </div>
+      </section>
+    }
+  </div>
+</div>
+
+<!-- Modal 1: Raw JSON Log Entry + Stack Trace Inspector -->
+<p-dialog
+  [header]="inspectedJsonTitle() || 'Log Entry JSON'"
+  [visible]="inspectedJsonBody() !== null"
+  (visibleChange)="!$event && inspectedJsonBody.set(null)"
+  [modal]="true"
+  [dismissableMask]="true"
+  [appendTo]="'body'"
+  [style]="{ width: '52rem', maxWidth: '94vw' }"
+>
+  @if (inspectedStackTrace()) {
+    <div class="inspector-section">
+      <div class="control-label">Stack Trace / Details</div>
+      <pre class="json-pre json-pre--stack font-mono">{{ inspectedStackTrace() }}</pre>
+    </div>
+  }
+
+  <div class="inspector-section">
+    <div class="control-label">Raw Payload</div>
+    <pre class="json-pre font-mono">{{ inspectedJsonBody() }}</pre>
+  </div>
+
+  <ng-template #footer>
+    <div class="dialog-footer-actions">
+      <p-button label="Close" severity="secondary" [outlined]="true" (onClick)="inspectedJsonBody.set(null)" />
+    </div>
+  </ng-template>
+</p-dialog>
+
+<!-- Modal 2: Workflow Execution Step-by-Step History Trace -->
+<p-dialog
+  [header]="'Workflow Step Trace: ' + (tracingEntry()?.name || '')"
+  [visible]="tracingEntry() !== null"
+  (visibleChange)="!$event && tracingEntry.set(null)"
+  [modal]="true"
+  [dismissableMask]="true"
+  [appendTo]="'body'"
+  [style]="{ width: '52rem', maxWidth: '94vw' }"
+>
+  @if (logsService.workflowTraceLoading()) {
+    <div class="empty-table-cell">
+      <i class="pi pi-spin pi-spinner"></i> Loading workflow execution step history...
+    </div>
+  } @else if (logsService.workflowTraceError(); as trErr) {
+    <div class="inline-alert inline-alert--error">
+      <i class="pi pi-times-circle"></i>
+      <span>{{ trErr }}</span>
+    </div>
+  } @else {
+    <div class="trace-steps-list">
+      @for (step of logsService.workflowTraceSteps(); track step.index) {
+        <div class="trace-step-card" [class.trace-step-card--error]="step.status === 'ERROR'">
+          <div class="trace-step-card__head">
+            <div class="trace-step-card__left">
+              <span class="tl-badge-muted font-mono">#{{ step.index }}</span>
+              <strong>{{ step.displayName }}</strong>
+              <span class="cmd-chip font-mono">{{ step.type }}</span>
+            </div>
+            <span class="col-ts font-mono">{{ formatTimestamp(step.timestamp) }}</span>
+          </div>
+          <div class="trace-step-card__summary font-mono">{{ step.summary }}</div>
+        </div>
+      } @empty {
+        <div class="empty-table-cell">No step history returned for this workflow execution.</div>
+      }
+    </div>
+  }
+
+  <ng-template #footer>
+    <div class="dialog-footer-actions">
+      <p-button label="Close" severity="secondary" [outlined]="true" (onClick)="tracingEntry.set(null)" />
+    </div>
+  </ng-template>
+</p-dialog>

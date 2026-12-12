@@ -49,7 +49,10 @@
   min-width: 0;
 
   &--logs,
-  &--attr-sync {
+  &--attr-sync,
+  &--role-refresher,
+  &--report-center,
+  &--tenant-logs {
     background: var(--bg-primary);
   }
 
@@ -59,7 +62,10 @@
 }
 
 app-log-viewer,
-app-attribute-sync-checker {
+app-attribute-sync-checker,
+app-role-refresher,
+app-report-center,
+app-tenant-logs {
   display: flex;
   flex: 1;
   width: 100%;
@@ -1537,7 +1543,10 @@ app-attribute-sync-checker {
    ========================================================================== */
 .activity-icon-btn--tasks,
 .activity-icon-btn--logs,
-.activity-icon-btn--attr-sync {
+.activity-icon-btn--attr-sync,
+.activity-icon-btn--role-refresher,
+.activity-icon-btn--report-center,
+.activity-icon-btn--tenant-logs {
   position: relative;
 }
 
